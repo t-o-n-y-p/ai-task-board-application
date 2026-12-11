@@ -141,6 +141,25 @@ public class CardService {
     }
 
     /**
+     * Deletes the card and re-indexes the remaining cards of its column so their positions stay
+     * contiguous (specs/board.md). Label links are removed explicitly and by the DB cascade.
+     */
+    @Transactional
+    public void delete(UUID boardId, UUID cardId) {
+        lockBoard(boardId);
+        Card card = requireCardInBoard(boardId, cardId);
+        UUID columnId = card.getColumnId();
+        cardLabelRepository.deleteByCardId(cardId);
+        cardLabelRepository.flush();
+        cardRepository.delete(card);
+        cardRepository.flush();
+        List<Card> remaining = cardRepository.findByColumnIdOrderByPositionAsc(columnId);
+        for (int i = 0; i < remaining.size(); i++) {
+            remaining.get(i).setPosition(i);
+        }
+    }
+
+    /**
      * Serializes card mutations (update/move) per board with a pessimistic write lock on the board
      * row, so concurrent moves can never renumber positions from stale snapshots
      * (specs/board.md «Синхронизация»). Same pattern as column creation.

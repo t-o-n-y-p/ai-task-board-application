@@ -58,6 +58,25 @@
       </div>
     </form>
   </div>
+  <div id="card-details-overlay" class="modal-overlay hidden">
+    <div class="modal card-details-modal">
+      <h2 id="card-details-title">Карточка</h2>
+      <dl class="card-details">
+        <dt>Название</dt>
+        <dd id="card-details-name"></dd>
+        <dt>Описание</dt>
+        <dd id="card-details-description"></dd>
+        <dt>Исполнитель</dt>
+        <dd id="card-details-assignee"></dd>
+        <dt>Метки</dt>
+        <dd id="card-details-labels" class="card-details-labels"></dd>
+      </dl>
+      <div class="modal-actions">
+        <button type="button" id="card-details-edit" class="primary">Редактировать</button>
+        <button type="button" id="card-details-close">Закрыть</button>
+      </div>
+    </div>
+  </div>
   <div id="filter-modal-overlay" class="modal-overlay hidden">
     <form id="filter-form" class="modal card-modal">
       <h2>Фильтры</h2>

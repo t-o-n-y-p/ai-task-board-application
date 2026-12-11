@@ -241,8 +241,9 @@ async function loadBoardName() {
 function renderCard(card) {
   const el = document.createElement("div");
   el.className = "card";
-  el.title = "Редактировать";
-  el.addEventListener("click", () => openCardModal(null, card));
+  el.title = "Подробнее";
+  // Clicking a card shows the details modal (specs/board.md); editing starts from there.
+  el.addEventListener("click", () => openCardDetailsModal(card));
 
   // Drag & drop to move the card between or within columns (specs/board.md).
   // Disabled while a filter is active: the visible cards are no longer a contiguous 0..n-1
@@ -260,6 +261,19 @@ function renderCard(card) {
     // The drop may have happened outside any column: never leave the indicator behind.
     clearDropIndicator();
   });
+
+  // Delete button (specs/board.md: delete a card with confirmation). stopPropagation keeps
+  // the click from opening the details modal underneath.
+  const deleteBtn = document.createElement("button");
+  deleteBtn.type = "button";
+  deleteBtn.className = "card-delete-btn";
+  deleteBtn.title = "Удалить";
+  deleteBtn.textContent = "✕";
+  deleteBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    deleteCard(card);
+  });
+  el.appendChild(deleteBtn);
 
   const nameEl = document.createElement("p");
   nameEl.className = "card-name";
@@ -296,6 +310,19 @@ function renderCard(card) {
 
   el.appendChild(meta);
   return el;
+}
+
+/** Deletes the card after confirmation, then refetches the board (specs/board.md). */
+async function deleteCard(card) {
+  if (!window.confirm("Удалить карточку \"" + card.name + "\"?")) {
+    return;
+  }
+  try {
+    await api("/api/boards/" + boardId + "/cards/" + card.id, { method: "DELETE" });
+    await loadBoard();
+  } catch (error) {
+    statusEl.textContent = error.message;
+  }
 }
 
 /**
@@ -365,6 +392,66 @@ async function deleteColumn(column) {
     statusEl.textContent = error.message;
   }
 }
+
+// --- Card details modal (specs/board.md: click shows detailed info) ---
+
+const cardDetailsOverlay = document.getElementById("card-details-overlay");
+const cardDetailsTitle = document.getElementById("card-details-title");
+const cardDetailsName = document.getElementById("card-details-name");
+const cardDetailsDescription = document.getElementById("card-details-description");
+const cardDetailsAssignee = document.getElementById("card-details-assignee");
+const cardDetailsLabels = document.getElementById("card-details-labels");
+const cardDetailsEditBtn = document.getElementById("card-details-edit");
+const cardDetailsCloseBtn = document.getElementById("card-details-close");
+
+let detailsCard = null; // The card currently shown in the details modal
+
+/**
+ * Opens the read-only details modal with the card's full information (name, description,
+ * assignee, all labels). The edit form opens only from the "Редактировать" button.
+ */
+function openCardDetailsModal(card) {
+  detailsCard = card;
+  cardDetailsTitle.textContent = "Карточка";
+  cardDetailsName.textContent = card.name;
+  cardDetailsDescription.textContent = card.description && card.description.trim() ? card.description : "—";
+  cardDetailsDescription.classList.toggle("empty", !card.description || !card.description.trim());
+  cardDetailsAssignee.textContent = card.assigneeName || "—";
+  cardDetailsAssignee.classList.toggle("empty", !card.assigneeName);
+  cardDetailsLabels.innerHTML = "";
+  if (card.labels && card.labels.length > 0) {
+    // All labels are shown here, unlike on the card itself which caps them at 5.
+    for (const label of card.labels) {
+      const labelEl = document.createElement("span");
+      labelEl.className = "card-label";
+      labelEl.textContent = label;
+      cardDetailsLabels.appendChild(labelEl);
+    }
+  } else {
+    cardDetailsLabels.textContent = "—";
+  }
+  cardDetailsLabels.classList.toggle("empty", !card.labels || card.labels.length === 0);
+  cardDetailsOverlay.classList.remove("hidden");
+}
+
+function closeCardDetailsModal() {
+  cardDetailsOverlay.classList.add("hidden");
+  detailsCard = null;
+}
+
+cardDetailsCloseBtn.addEventListener("click", closeCardDetailsModal);
+cardDetailsOverlay.addEventListener("click", (event) => {
+  if (event.target === cardDetailsOverlay) {
+    closeCardDetailsModal();
+  }
+});
+cardDetailsEditBtn.addEventListener("click", () => {
+  const card = detailsCard;
+  closeCardDetailsModal();
+  if (card) {
+    openCardModal(null, card);
+  }
+});
 
 // --- Card creation/editing modal ---
 

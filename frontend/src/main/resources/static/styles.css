@@ -344,6 +344,27 @@ button.danger {
   box-shadow: 0 1px 2px rgba(9, 30, 66, 0.1);
   cursor: pointer;
   border: 1px solid #e4e6ea;
+  position: relative;
+}
+
+/* Small ✕ delete button in the card corner (specs/board.md: delete with confirmation). */
+.card .card-delete-btn {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  border: none;
+  background: transparent;
+  color: #6b778c;
+  font-size: 12px;
+  line-height: 1;
+  padding: 4px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.card .card-delete-btn:hover {
+  background: #ffebe6;
+  color: #ae2e24;
 }
 
 .card:hover {
@@ -374,6 +395,7 @@ button.danger {
   font-size: 14px;
   font-weight: 500;
   margin: 0 0 4px;
+  padding-right: 16px; /* room for the ✕ delete button in the corner */
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
@@ -425,6 +447,41 @@ button.danger {
 
 .add-card-btn:hover {
   background: #dfe1e6;
+}
+
+/* --- Card details modal (specs/board.md: click shows detailed info) --- */
+
+.card-details-modal {
+  max-width: 480px;
+}
+
+.card-details {
+  margin: 0 0 16px;
+}
+
+.card-details dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: #44546f;
+  margin: 10px 0 2px;
+}
+
+.card-details dd {
+  margin: 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.card-details dd.empty {
+  color: #6b778c;
+  font-style: italic;
+}
+
+.card-details-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 /* --- Card modal --- */

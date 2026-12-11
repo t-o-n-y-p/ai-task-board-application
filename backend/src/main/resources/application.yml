@@ -20,3 +20,8 @@ server:
 app:
   cors:
     allowed-origins: ${FRONTEND_ORIGIN:http://localhost:8081}
+  demo-data:
+    # Demo users, boards and cards are seeded once, on the first start against an empty database
+    enabled: ${DEMO_DATA_ENABLED:true}
+    alice-password: ${DEMO_ALICE_PASSWORD:demo1234}
+    bob-password: ${DEMO_BOB_PASSWORD:demo1234}

@@ -30,9 +30,9 @@ Package layout under `com.taskboard.backend`:
 | Package | Contents |
 |---|---|
 | `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query), `BoardService` (paginated list with stable sort, create/rename/delete); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering), `BoardColumnNotFoundException`; `Card` entity (column id, name, description, assignee id, position), `CardRepository`, `CardService` (list by board/column, create/update with label replacement, move between/within columns and delete with renumbering; update/move/delete take a pessimistic write lock on the board row so concurrent changes are serialized per board), `CardNotFoundException`; `Label` entity (name, unique), `LabelRepository`, `LabelService` (find-or-create, suggestions); `CardLabel` join entity (composite key card+label), `CardLabelRepository` |
-| `user` | `User` entity (UUID4 id, name stored lowercased, BCrypt `passwordHash`), `UserRepository` (incl. prefix search for autocomplete), `UserService` (login-or-register per `specs/login.md`), `InvalidCredentialsException` |
+| `user` | `User` entity (UUID4 id, name stored lowercased, BCrypt `passwordHash`), `UserRepository` (incl. prefix search for autocomplete), `UserService` (login-or-register per `specs/login.md`), `InvalidCredentialsException`, `DemoDataInitializer` (`ApplicationRunner` that seeds the demo data — 2 users, 2 boards, 20 cards — exactly once, guarded by the `demo_data_state` marker) |
 | `web` | `BoardController` (`/api/boards`), `BoardColumnController` (`/api/boards/{id}/columns`), `CardController` (`/api/boards/{id}/cards`, `/api/boards/{id}/columns/{cid}/cards`, `PUT /api/boards/{id}/cards/{cardId}` for editing, `PUT /api/boards/{id}/cards/{cardId}/move` for moving, `DELETE /api/boards/{id}/cards/{cardId}` for deletion), `LabelController` (`/api/labels/suggestions`, `POST /api/labels`), `UserSuggestionController` (`/api/users/suggestions`), `AuthController` (`/api/auth/login|me|logout`), `BoardEventsController` (SSE `/api/boards/{id}/events`), `BoardEventPublisher` (per-board SSE hub, publishes `columns-changed` and `cards-changed`), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
-| `config` | `SecurityConfig` (Spring Security session auth; only `/api/auth/login` is public), `WebConfig` (`CorsConfigurationSource` bean, credentials allowed for the frontend origin) |
+| `config` | `SecurityConfig` (Spring Security session auth; only `/api/auth/login` is public), `WebConfig` (`CorsConfigurationSource` bean, credentials allowed for the frontend origin), `DemoDataConfig`/`DemoDataProperties` (bind `app.demo-data.*`: whether demo data is seeded and the demo users' passwords, both from the environment), `DemoDataState`/`DemoDataStateRepository` (the `demo_data_state` marker table and its atomic `claimIfAbsent()` insert) |
 
 ## Tests
 
@@ -47,11 +47,18 @@ itself on startup.
 the refetch-after-interruption behaviour. Concurrency is exercised with two threads released by a
 `CountDownLatch`, which also verifies the pessimistic board-row lock in `CardService`.
 
+`user/DemoDataInitializerTest` verifies the demo data seeded on the first start: 2 users, 2 boards,
+20 cards, contiguous positions, and BCrypt-hashed passwords. It also covers the regression where a
+user registered through the automatic first-login flow made the seeding skip forever, leaving an
+empty boards page, and that seeding stays idempotent across restarts. README.md documents the demo
+users, the demo boards and how to check the synchronization cases both automatically and by hand.
+
 Key decisions:
 
 - **Persistence:** Spring Data JPA with `ddl-auto: validate`; schema changes happen exclusively
   through Flyway migrations in `src/main/resources/db/migration` (`V1__create_boards.sql`,
-  `V2__create_users.sql`, `V3__create_columns.sql`, `V4__create_cards_and_labels.sql`). Never let
+  `V2__create_users.sql`, `V3__create_columns.sql`, `V4__create_cards_and_labels.sql`,
+  `V5__demo_data_marker.sql`). Never let
   Hibernate alter the schema. Columns live in the `board_columns` table ("column" is SQL-reserved)
   and cascade-delete with their board. Cards cascade-delete with their column. Labels are global
   (not scoped to a board) and linked to cards via the `card_labels` join table.

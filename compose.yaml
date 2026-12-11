@@ -24,6 +24,10 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8081}
+      # Demo data is seeded on the first start; override the demo users' passwords here if needed
+      DEMO_DATA_ENABLED: ${DEMO_DATA_ENABLED:-true}
+      DEMO_ALICE_PASSWORD: ${DEMO_ALICE_PASSWORD:-demo1234}
+      DEMO_BOB_PASSWORD: ${DEMO_BOB_PASSWORD:-demo1234}
     ports:
       - "8080:8080"
     depends_on:

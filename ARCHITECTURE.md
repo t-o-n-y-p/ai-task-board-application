@@ -78,14 +78,14 @@ Key decisions:
 ## Frontend (`frontend/`)
 
 - `FrontendApplication` + `UiConfig` (view forwards: `/` and `/boards` → `index.html`, `/login` →
-  `login.html`, `/board/{id}` → `board.html`) + `AppConfigController` (serves `/config.js`,
-  injecting the backend URL so no endpoint is hardcoded in the UI).
+  `login.html`, `/board/{id}` → `board.html`, `/api` → `api_doc.html`) + `AppConfigController`
+  (serves `/config.js`, injecting the backend URL so no endpoint is hardcoded in the UI).
 - `src/main/resources/static/` holds the entire UI: `index.html`/`app.js` (board management),
   `login.html`/`login.js` (login), `board.html`/`board.js` (board page: columns, cards, card
   creation/editing modal with assignee/label autocomplete, a read-only card details modal opened on
   card click (with an "edit" button leading to the form), card deletion with confirmation,
   drag & drop card moving, card filtering
-  window, real-time updates), `styles.css`. All API calls
+  window, real-time updates), `api_doc.html` (read-only API reference served at `/api`, with no links to or from it per `specs/navigation.md`), `styles.css`. All API calls
   go through a small `api()` helper that sends `credentials: "include"` and redirects to `/login`
   on any 401.
 - **Real-time updates:** the board page keeps an SSE connection

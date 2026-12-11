@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Документация API</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>
+    .api-doc { max-width: 960px; margin: 0 auto; padding: 0 1rem 2rem; }
+    .api-section { margin-top: 2rem; }
+    .api-section > h2 { border-bottom: 2px solid var(--border, #d0d7de); padding-bottom: 0.25rem; }
+    .endpoint { border: 1px solid var(--border, #d0d7de); border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+    .endpoint h3 { margin: 0 0 0.75rem; display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    .endpoint h3 code { font-size: 1rem; }
+    .method { display: inline-block; min-width: 4.5rem; text-align: center; padding: 0.15rem 0.5rem;
+              border-radius: 4px; font-size: 0.8rem; font-weight: 700; color: #fff; }
+    .method.get { background: #1a7f37; }
+    .method.post { background: #0969da; }
+    .method.put { background: #9a6700; }
+    .method.delete { background: #cf222e; }
+    .endpoint dl { margin: 0; }
+    .endpoint dt { font-weight: 600; margin-top: 0.5rem; }
+    .endpoint dd { margin: 0.25rem 0 0; }
+    .endpoint pre { background: #f6f8fa; border: 1px solid var(--border, #d0d7de); border-radius: 6px;
+                    padding: 0.5rem 0.75rem; overflow-x: auto; margin: 0.25rem 0 0; }
+    .endpoint code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Документация API</h1>
+  </header>
+
+  <main class="api-doc">
+    <section class="api-section">
+      <h2>Общие сведения</h2>
+      <p>
+        Все запросы выполняются к backend-приложению по базовому URL, который передаётся в
+        <code>/config.js</code> (по умолчанию <code>http://localhost:8080</code>).
+      </p>
+      <p>
+        Аутентификация — по сессионной cookie. Все эндпоинты, кроме
+        <code>POST /api/auth/login</code>, требуют аутентифицированной сессии; при её отсутствии
+        возвращается JSON с кодом 401.
+      </p>
+      <p>Ошибки возвращаются в едином формате:</p>
+      <pre><code>{
+  "timestamp": "2026-01-01T00:00:00Z",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "описание ошибки"
+}</code></pre>
+      <p>Идентификаторы (<code>id</code>, <code>boardId</code>, <code>columnId</code>, <code>cardId</code>) — UUID.</p>
+    </section>
+
+    <section class="api-section">
+      <h2>Аутентификация</h2>
+
+      <div class="endpoint">
+        <h3><span class="method post">POST</span> <code>/api/auth/login</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "username": "string, 2–16 латинских букв (обязательно)",
+  "password": "string, не менее 8 символов (обязательно)"
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>Пустое (200 OK). При успешном входе устанавливается сессионная cookie; неизвестный
+            пользователь регистрируется автоматически. Неверные данные — 401 с телом ошибки.</dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/auth/me</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>
+<pre><code>{
+  "id": "UUID текущего пользователя",
+  "name": "string, имя пользователя"
+}</code></pre>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method post">POST</span> <code>/api/auth/logout</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Отсутствует (204 No Content). Сессия инвалидируется.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="api-section">
+      <h2>Доски</h2>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/boards?page=0&amp;size=10</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует. Параметры запроса: <code>page</code> (номер страницы, по умолчанию 0),
+            <code>size</code> (размер страницы, 1–100, по умолчанию 10).</dd>
+          <dt>Тело ответа</dt>
+          <dd>
+<pre><code>{
+  "content": [ { "id": "UUID", "name": "string" } ],
+  "page": 0,
+  "size": 10,
+  "totalElements": 42,
+  "totalPages": 5
+}</code></pre>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method post">POST</span> <code>/api/boards</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "name": "string, 1–255 символов (обязательно)"
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>201 Created:
+<pre><code>{ "id": "UUID", "name": "string" }</code></pre>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method put">PUT</span> <code>/api/boards/{id}</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "name": "string, 1–255 символов (обязательно)"
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>200 OK:
+<pre><code>{ "id": "UUID", "name": "string" }</code></pre>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method delete">DELETE</span> <code>/api/boards/{id}</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Отсутствует (204 No Content). Доска удаляется вместе с колонками и карточками.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="api-section">
+      <h2>Колонки</h2>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/boards/{boardId}/columns</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Список колонок в порядке их позиций:
+<pre><code>[ { "id": "UUID", "name": "string", "position": 0 } ]</code></pre>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method post">POST</span> <code>/api/boards/{boardId}/columns</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "name": "string, 1–255 символов (обязательно)"
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>201 Created:
+<pre><code>{ "id": "UUID", "name": "string", "position": 0 }</code></pre>
+            На доске может быть не более 8 колонок; при превышении лимита — 400 с телом ошибки.</dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method put">PUT</span> <code>/api/boards/{boardId}/columns/{columnId}</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "name": "string, 1–255 символов (обязательно)"
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>200 OK:
+<pre><code>{ "id": "UUID", "name": "string", "position": 0 }</code></pre>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method delete">DELETE</span> <code>/api/boards/{boardId}/columns/{columnId}</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Отсутствует (204 No Content). Колонка удаляется вместе с карточками, оставшиеся
+            колонки перенумеровываются.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="api-section">
+      <h2>Карточки</h2>
+      <p>Карточки возвращаются в виде объекта <code>CardView</code>:</p>
+<pre><code>{
+  "id": "UUID",
+  "columnId": "UUID колонки",
+  "name": "string",
+  "description": "string или null",
+  "assigneeId": "UUID исполнителя или null",
+  "assigneeName": "string или null",
+  "labels": ["string"],
+  "position": 0
+}</code></pre>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/boards/{boardId}/cards</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Плоский список <code>CardView</code> всех карточек доски, отсортированный по колонкам
+            и позициям (клиент группирует их по <code>columnId</code>).</dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/boards/{boardId}/columns/{columnId}/cards</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Список <code>CardView</code> карточек указанной колонки в порядке позиций.</dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method post">POST</span> <code>/api/boards/{boardId}/columns/{columnId}/cards</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "name": "string, 1–255 символов (обязательно)",
+  "description": "string, до 10000 символов (опционально)",
+  "assigneeName": "string, до 16 символов (опционально, исполнитель создаётся при необходимости)",
+  "labelNames": ["string, до 255 символов"] (опционально, метки создаются при необходимости)
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>201 Created: созданный <code>CardView</code>.</dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method put">PUT</span> <code>/api/boards/{boardId}/cards/{cardId}</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Аналогично телу запроса создания карточки (<code>name</code>, <code>description</code>,
+            <code>assigneeName</code>, <code>labelNames</code>). Метки заменяются полностью на
+            переданный список.</dd>
+          <dt>Тело ответа</dt>
+          <dd>200 OK: обновлённый <code>CardView</code>.</dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method put">PUT</span> <code>/api/boards/{boardId}/cards/{cardId}/move</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "columnId": "UUID целевой колонки (обязательно)",
+  "position": "int ≥ 0, целевая позиция в колонке (обязательно)"
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>200 OK: перемещённый <code>CardView</code>.</dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method delete">DELETE</span> <code>/api/boards/{boardId}/cards/{cardId}</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Отсутствует (204 No Content). Оставшиеся карточки колонки перенумеровываются.</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="api-section">
+      <h2>Метки</h2>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/labels/suggestions?prefix=</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует. Параметр запроса: <code>prefix</code> — префикс имени метки
+            (по умолчанию пустая строка).</dd>
+          <dt>Тело ответа</dt>
+          <dd>Не более 5 меток, имя которых начинается с <code>prefix</code>:
+<pre><code>[ { "id": "UUID", "name": "string" } ]</code></pre>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="endpoint">
+        <h3><span class="method post">POST</span> <code>/api/labels</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>
+<pre><code>{
+  "name": "string, 1–255 символов (обязательно)"
+}</code></pre>
+          </dd>
+          <dt>Тело ответа</dt>
+          <dd>200 OK: созданная метка или существующая метка с таким же именем:
+<pre><code>{ "id": "UUID", "name": "string" }</code></pre>
+          </dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="api-section">
+      <h2>Пользователи</h2>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/users/suggestions?prefix=</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует. Параметр запроса: <code>prefix</code> — префикс имени пользователя
+            (при пустом значении возвращается пустой список).</dd>
+          <dt>Тело ответа</dt>
+          <dd>Не более 5 пользователей, имя которых начинается с <code>prefix</code>:
+<pre><code>[ { "name": "string" } ]</code></pre>
+          </dd>
+        </dl>
+      </div>
+    </section>
+
+    <section class="api-section">
+      <h2>События в реальном времени (SSE)</h2>
+
+      <div class="endpoint">
+        <h3><span class="method get">GET</span> <code>/api/boards/{boardId}/events</code></h3>
+        <dl>
+          <dt>Тело запроса</dt>
+          <dd>Отсутствует. Ответ имеет тип <code>text/event-stream</code>.</dd>
+          <dt>Тело ответа</dt>
+          <dd>Поток событий доски. События <code>columns-changed</code> (изменились колонки) и
+            <code>cards-changed</code> (изменились карточки); после события клиент должен
+            перезапросить актуальное состояние доски. Если доска не существует — 404 с телом ошибки.</dd>
+        </dl>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

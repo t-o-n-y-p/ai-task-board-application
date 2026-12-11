@@ -7,9 +7,9 @@ describes implementation structure and should be updated whenever the structure 
 ## Overview
 
 The application is a task board tool. Currently implemented: user login/authorization, board
-management, the board page with columns and card creation (`/login`, `/boards`, `/board/{id}`).
-Card editing, moving, and deletion are not yet implemented. Label and assignee autocomplete,
-real-time card updates via SSE are in place.
+management, the board page with columns, card creation/editing, and moving cards between/within
+columns (`/login`, `/boards`, `/board/{id}`). Card deletion is not yet implemented. Label and
+assignee autocomplete and real-time card updates via SSE are in place.
 
 It is a two-service system with a shared PostgreSQL database:
 
@@ -29,10 +29,23 @@ Package layout under `com.taskboard.backend`:
 
 | Package | Contents |
 |---|---|
-| `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query), `BoardService` (paginated list with stable sort, create/rename/delete); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering), `BoardColumnNotFoundException`; `Card` entity (column id, name, description, assignee id, position), `CardRepository`, `CardService` (list by board/column, create/update with label replacement, move between/within columns with renumbering), `CardNotFoundException`; `Label` entity (name, unique), `LabelRepository`, `LabelService` (find-or-create, suggestions); `CardLabel` join entity (composite key card+label), `CardLabelRepository` |
+| `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query), `BoardService` (paginated list with stable sort, create/rename/delete); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering), `BoardColumnNotFoundException`; `Card` entity (column id, name, description, assignee id, position), `CardRepository`, `CardService` (list by board/column, create/update with label replacement, move between/within columns with renumbering; update/move take a pessimistic write lock on the board row so concurrent changes are serialized per board), `CardNotFoundException`; `Label` entity (name, unique), `LabelRepository`, `LabelService` (find-or-create, suggestions); `CardLabel` join entity (composite key card+label), `CardLabelRepository` |
 | `user` | `User` entity (UUID4 id, name stored lowercased, BCrypt `passwordHash`), `UserRepository` (incl. prefix search for autocomplete), `UserService` (login-or-register per `specs/login.md`), `InvalidCredentialsException` |
 | `web` | `BoardController` (`/api/boards`), `BoardColumnController` (`/api/boards/{id}/columns`), `CardController` (`/api/boards/{id}/cards`, `/api/boards/{id}/columns/{cid}/cards`, `PUT /api/boards/{id}/cards/{cardId}` for editing, `PUT /api/boards/{id}/cards/{cardId}/move` for moving), `LabelController` (`/api/labels/suggestions`, `POST /api/labels`), `UserSuggestionController` (`/api/users/suggestions`), `AuthController` (`/api/auth/login|me|logout`), `BoardEventsController` (SSE `/api/boards/{id}/events`), `BoardEventPublisher` (per-board SSE hub, publishes `columns-changed` and `cards-changed`), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
 | `config` | `SecurityConfig` (Spring Security session auth; only `/api/auth/login` is public), `WebConfig` (`CorsConfigurationSource` bean, credentials allowed for the frontend origin) |
+
+## Tests
+
+Backend integration tests live in `backend/src/test/java` and run against a **real PostgreSQL
+started with Testcontainers** (specs/technical.md forbids in-memory databases for tests). The
+Spring context is a plain `@SpringBootTest` with the container's JDBC URL/credentials injected via
+`@DynamicPropertySource`; Flyway migrations and Spring Session's schema are created by the app
+itself on startup.
+
+`board/BoardSyncTest` covers the three synchronization conditions from specs/board.md
+(«Синхронизация»): concurrent moves (same card / two cards), concurrent content edit + move, and
+the refetch-after-interruption behaviour. Concurrency is exercised with two threads released by a
+`CountDownLatch`, which also verifies the pessimistic board-row lock in `CardService`.
 
 Key decisions:
 

@@ -20,4 +20,12 @@ dependencies {
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    // specs/technical.md: no in-memory DB — tests run against a real PostgreSQL via Testcontainers
+    testImplementation(libs.testcontainers.junit.jupiter)
+    testImplementation(libs.testcontainers.postgresql)
+}
+
+tasks.test {
+    // The default framework is JUnit 4; the project uses JUnit Jupiter (pulled in by spring-boot-starter-test)
+    useJUnitPlatform()
 }

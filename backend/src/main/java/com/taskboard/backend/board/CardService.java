@@ -18,6 +18,7 @@ public class CardService {
     private final CardLabelRepository cardLabelRepository;
     private final LabelRepository labelRepository;
     private final BoardColumnRepository columnRepository;
+    private final BoardRepository boardRepository;
     private final UserRepository userRepository;
     private final LabelService labelService;
 
@@ -26,12 +27,14 @@ public class CardService {
             CardLabelRepository cardLabelRepository,
             LabelRepository labelRepository,
             BoardColumnRepository columnRepository,
+            BoardRepository boardRepository,
             UserRepository userRepository,
             LabelService labelService) {
         this.cardRepository = cardRepository;
         this.cardLabelRepository = cardLabelRepository;
         this.labelRepository = labelRepository;
         this.columnRepository = columnRepository;
+        this.boardRepository = boardRepository;
         this.userRepository = userRepository;
         this.labelService = labelService;
     }
@@ -101,6 +104,7 @@ public class CardService {
     @Transactional
     public CardView update(
             UUID boardId, UUID cardId, String name, String description, String assigneeName, List<String> labelNames) {
+        lockBoard(boardId);
         Card card = requireCardInBoard(boardId, cardId);
         card.update(validateName(name), normalizeDescription(description), resolveAssigneeId(assigneeName));
         if (labelNames != null) {
@@ -120,6 +124,7 @@ public class CardService {
      */
     @Transactional
     public CardView move(UUID boardId, UUID cardId, UUID targetColumnId, int position) {
+        lockBoard(boardId);
         Card card = requireCardInBoard(boardId, cardId);
         BoardColumn targetColumn = requireColumn(boardId, targetColumnId);
         List<Card> source = cardRepository.findByColumnIdOrderByPositionAsc(card.getColumnId());
@@ -133,6 +138,15 @@ public class CardService {
         target.add(index, card);
         reindex(target);
         return buildViews(List.of(card)).get(0);
+    }
+
+    /**
+     * Serializes card mutations (update/move) per board with a pessimistic write lock on the board
+     * row, so concurrent moves can never renumber positions from stale snapshots
+     * (specs/board.md «Синхронизация»). Same pattern as column creation.
+     */
+    private void lockBoard(UUID boardId) {
+        boardRepository.findByIdForUpdate(boardId).orElseThrow(() -> new BoardNotFoundException(boardId));
     }
 
     private void reindex(List<Card> cards) {

@@ -14,6 +14,7 @@
       <h1 id="board-name">Доска</h1>
     </div>
     <div class="header-actions">
+      <button id="filter-btn" type="button" class="filter-btn">Фильтры</button>
       <button id="add-column-btn" type="button" class="primary">Добавить колонку</button>
       <button id="logout-btn" type="button">Выйти</button>
     </div>
@@ -54,6 +55,27 @@
       <div class="modal-actions">
         <button type="submit" id="card-submit" class="primary">Создать</button>
         <button type="button" id="card-cancel">Отмена</button>
+      </div>
+    </form>
+  </div>
+  <div id="filter-modal-overlay" class="modal-overlay hidden">
+    <form id="filter-form" class="modal card-modal">
+      <h2>Фильтры</h2>
+      <label for="filter-assignee">Исполнитель</label>
+      <div class="autocomplete-wrapper">
+        <input id="filter-assignee" type="text" autocomplete="off" placeholder="Имя пользователя">
+        <ul id="filter-assignee-suggestions" class="suggestions hidden"></ul>
+      </div>
+      <label>Метки</label>
+      <div id="filter-label-chips" class="label-chips"></div>
+      <div class="autocomplete-wrapper">
+        <input id="filter-label-input" type="text" autocomplete="off" placeholder="Введите метку">
+        <ul id="filter-label-suggestions" class="suggestions hidden"></ul>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" id="filter-apply" class="primary">Применить</button>
+        <button type="button" id="filter-reset">Сбросить</button>
+        <button type="button" id="filter-cancel">Отмена</button>
       </div>
     </form>
   </div>

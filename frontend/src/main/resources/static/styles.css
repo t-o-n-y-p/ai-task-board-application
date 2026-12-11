@@ -516,3 +516,20 @@ button.danger {
 .label-chip-remove:hover {
   color: #ae2e24;
 }
+
+/* --- Card filtering (specs/board.md «Фильтры») --- */
+
+button.filter-btn.active {
+  background: #e9f2ff;
+  border-color: #0c66e4;
+  color: #0c66e4;
+  font-weight: 500;
+}
+
+/* Hint at the bottom of a column telling how many cards the active filter hides. */
+.filter-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: #6b778c;
+  text-align: center;
+}

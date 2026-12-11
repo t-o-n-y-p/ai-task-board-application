@@ -37,6 +37,24 @@ let selectedLabels = []; // Array of label name strings chosen for the card
 const dropIndicator = document.createElement("div");
 dropIndicator.className = "card-drop-indicator";
 
+// Active filter (specs/board.md «Фильтры»): an assignee name and/or a list of labels.
+// The board keeps no local state — it is only applied to the server-rendered cards.
+let activeFilter = null;
+// Draft filter state while the filter window is open.
+let filterLabels = [];
+
+// Filter window elements
+const filterBtn = document.getElementById("filter-btn");
+const filterOverlay = document.getElementById("filter-modal-overlay");
+const filterForm = document.getElementById("filter-form");
+const filterAssigneeInput = document.getElementById("filter-assignee");
+const filterAssigneeSuggestions = document.getElementById("filter-assignee-suggestions");
+const filterLabelInput = document.getElementById("filter-label-input");
+const filterLabelSuggestions = document.getElementById("filter-label-suggestions");
+const filterLabelChipsEl = document.getElementById("filter-label-chips");
+const filterResetBtn = document.getElementById("filter-reset");
+const filterCancelBtn = document.getElementById("filter-cancel");
+
 function clearDropIndicator() {
   dropIndicator.remove();
   for (const body of columnsEl.querySelectorAll(".column-body.drag-over")) {
@@ -175,8 +193,22 @@ function renderColumns(columns, cards) {
       }
     });
     const columnCards = cardsByColumn[column.id] || [];
+    let visibleCount = 0;
     for (const card of columnCards) {
+      if (activeFilter && !cardMatchesFilter(card)) {
+        continue;
+      }
       body.appendChild(renderCard(card));
+      visibleCount++;
+    }
+    if (activeFilter) {
+      const hiddenCount = columnCards.length - visibleCount;
+      if (hiddenCount > 0) {
+        const hint = document.createElement("p");
+        hint.className = "filter-hint";
+        hint.textContent = "Скрыто по фильтру: " + hiddenCount;
+        body.appendChild(hint);
+      }
     }
 
     const addCardBtn = document.createElement("button");
@@ -212,8 +244,10 @@ function renderCard(card) {
   el.title = "Редактировать";
   el.addEventListener("click", () => openCardModal(null, card));
 
-  // Drag & drop to move the card between or within columns (specs/board.md)
-  el.draggable = true;
+  // Drag & drop to move the card between or within columns (specs/board.md).
+  // Disabled while a filter is active: the visible cards are no longer a contiguous 0..n-1
+  // sequence, so insertion indices computed from the DOM would be wrong on the server.
+  el.draggable = !activeFilter;
   el.addEventListener("dragstart", (event) => {
     draggedCardId = card.id;
     event.dataTransfer.effectAllowed = "move";
@@ -531,6 +565,185 @@ cardLabelInput.addEventListener("keydown", (event) => {
     const prefix = cardLabelInput.value.trim();
     if (prefix) {
       addLabel(prefix);
+    }
+  }
+});
+
+// --- Card filtering (specs/board.md «Фильтры») ---
+
+/**
+ * Matches a card against the active filter: the assignee (exact, case-insensitive) must match
+ * and, when labels are specified, the card must carry at least one of them (OR among labels).
+ * An empty card meta (no assignee) never matches any active filter.
+ */
+function cardMatchesFilter(card) {
+  if (!activeFilter) {
+    return true;
+  }
+  if (activeFilter.assignee) {
+    const cardAssignee = (card.assigneeName || "").toLowerCase();
+    if (!cardAssignee || cardAssignee !== activeFilter.assignee.toLowerCase()) {
+      return false;
+    }
+  }
+  if (activeFilter.labels && activeFilter.labels.length > 0) {
+    const cardLabels = card.labels || [];
+    const match = activeFilter.labels.some((label) =>
+      cardLabels.some((cardLabel) => cardLabel.toLowerCase() === label.toLowerCase()),
+    );
+    if (!match) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Reflects whether a filter is active on the header button. */
+function updateFilterButton() {
+  filterBtn.classList.toggle("active", !!activeFilter);
+}
+
+function openFilterModal() {
+  filterAssigneeInput.value = activeFilter ? activeFilter.assignee || "" : "";
+  filterLabels = activeFilter && activeFilter.labels ? [...activeFilter.labels] : [];
+  filterLabelInput.value = "";
+  renderFilterLabelChips();
+  hideSuggestions(filterAssigneeSuggestions);
+  hideSuggestions(filterLabelSuggestions);
+  filterOverlay.classList.remove("hidden");
+  filterAssigneeInput.focus();
+}
+
+function closeFilterModal() {
+  filterOverlay.classList.add("hidden");
+}
+
+function applyFilter() {
+  const assignee = filterAssigneeInput.value.trim();
+  const labels = filterLabels.length > 0 ? [...filterLabels] : null;
+  activeFilter = assignee || labels ? { assignee: assignee || null, labels } : null;
+  closeFilterModal();
+  updateFilterButton();
+  loadBoard();
+}
+
+function resetFilter() {
+  activeFilter = null;
+  closeFilterModal();
+  updateFilterButton();
+  loadBoard();
+}
+
+filterBtn.addEventListener("click", openFilterModal);
+filterCancelBtn.addEventListener("click", closeFilterModal);
+filterOverlay.addEventListener("click", (event) => {
+  if (event.target === filterOverlay) {
+    closeFilterModal();
+  }
+});
+filterForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  applyFilter();
+});
+filterResetBtn.addEventListener("click", resetFilter);
+
+function renderFilterLabelChips() {
+  filterLabelChipsEl.innerHTML = "";
+  for (const label of filterLabels) {
+    const chip = document.createElement("span");
+    chip.className = "label-chip";
+    chip.textContent = label;
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "label-chip-remove";
+    removeBtn.textContent = "×";
+    removeBtn.addEventListener("click", () => {
+      filterLabels = filterLabels.filter((l) => l !== label);
+      renderFilterLabelChips();
+    });
+    chip.appendChild(removeBtn);
+    filterLabelChipsEl.appendChild(chip);
+  }
+}
+
+function addFilterLabel(labelName) {
+  const trimmed = labelName.trim();
+  if (trimmed && !filterLabels.includes(trimmed)) {
+    filterLabels.push(trimmed);
+    renderFilterLabelChips();
+  }
+  filterLabelInput.value = "";
+  hideSuggestions(filterLabelSuggestions);
+}
+
+// Assignee autocomplete for the filter window — the same behaviour as in the card modal,
+// but without the "create new label" option for labels (specs/board.md «Фильтры»).
+let filterAssigneeDebounce = null;
+filterAssigneeInput.addEventListener("input", () => {
+  clearTimeout(filterAssigneeDebounce);
+  const prefix = filterAssigneeInput.value.trim();
+  if (!prefix) {
+    hideSuggestions(filterAssigneeSuggestions);
+    return;
+  }
+  filterAssigneeDebounce = setTimeout(async () => {
+    try {
+      const res = await api("/api/users/suggestions?prefix=" + encodeURIComponent(prefix));
+      const users = await res.json();
+      showSuggestions(
+        filterAssigneeSuggestions,
+        users.map((u) => u.name),
+        (name) => {
+          filterAssigneeInput.value = name;
+          hideSuggestions(filterAssigneeSuggestions);
+        },
+      );
+    } catch (error) {
+      hideSuggestions(filterAssigneeSuggestions);
+    }
+  }, 200);
+});
+
+filterAssigneeInput.addEventListener("blur", () => {
+  setTimeout(() => hideSuggestions(filterAssigneeSuggestions), 150);
+});
+
+let filterLabelDebounce = null;
+filterLabelInput.addEventListener("input", () => {
+  clearTimeout(filterLabelDebounce);
+  const prefix = filterLabelInput.value.trim();
+  if (!prefix) {
+    hideSuggestions(filterLabelSuggestions);
+    return;
+  }
+  filterLabelDebounce = setTimeout(async () => {
+    try {
+      const res = await api("/api/labels/suggestions?prefix=" + encodeURIComponent(prefix));
+      const labels = await res.json();
+      // No "+ create new label" option here: the filter window only picks existing labels.
+      showSuggestions(
+        filterLabelSuggestions,
+        labels.map((l) => ({ text: l.name, value: l.name })),
+        (value) => {
+          addFilterLabel(value);
+        },
+      );
+    } catch (error) {
+      hideSuggestions(filterLabelSuggestions);
+    }
+  }, 200);
+});
+
+filterLabelInput.addEventListener("blur", () => {
+  setTimeout(() => hideSuggestions(filterLabelSuggestions), 150);
+});
+
+filterLabelInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    const prefix = filterLabelInput.value.trim();
+    if (prefix) {
+      addFilterLabel(prefix);
     }
   }
 });

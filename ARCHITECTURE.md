@@ -7,8 +7,9 @@ describes implementation structure and should be updated whenever the structure 
 ## Overview
 
 The application is a task board tool. Currently implemented: user login/authorization, board
-management, the board page with columns, card creation/editing, and moving cards between/within
-columns (`/login`, `/boards`, `/board/{id}`). Card deletion is not yet implemented. Label and
+management, the board page with columns, card creation/editing, moving cards between/within
+columns, and card filtering by assignee/labels (`/login`, `/boards`, `/board/{id}`). Card deletion
+is not yet implemented. Label and
 assignee autocomplete and real-time card updates via SSE are in place.
 
 It is a two-service system with a shared PostgreSQL database:
@@ -75,8 +76,8 @@ Key decisions:
   injecting the backend URL so no endpoint is hardcoded in the UI).
 - `src/main/resources/static/` holds the entire UI: `index.html`/`app.js` (board management),
   `login.html`/`login.js` (login), `board.html`/`board.js` (board page: columns, cards, card
-  creation/editing modal with assignee/label autocomplete, drag & drop card moving, real-time
-  updates), `styles.css`. All API calls
+  creation/editing modal with assignee/label autocomplete, drag & drop card moving, card filtering
+  window, real-time updates), `styles.css`. All API calls
   go through a small `api()` helper that sends `credentials: "include"` and redirects to `/login`
   on any 401.
 - **Real-time updates:** the board page keeps an SSE connection

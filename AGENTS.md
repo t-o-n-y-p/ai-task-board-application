@@ -1,0 +1,25 @@
+# AGENTS.md
+
+## Specifications
+All requirements live in the [`specs/`](specs/) folder. Read the relevant spec(s) **before** implementing any task, and follow them strictly:
+
+| Spec | Area |
+|---|---|
+| `specs/entities.md` | Domain entities |
+| `specs/board.md` | Board behavior |
+| `specs/login.md` | Login |
+| `specs/manage_boards.md` | Board management |
+| `specs/navigation.md` | Navigation |
+| `specs/technical.md` | Tech stack, tests, CI, deployment |
+
+Do not duplicate spec content in this file or in code comments — refer to the specs as the source of truth.
+
+## Definition of Done
+For each task, consider it **finished** only when:
+
+1. The application can be run successfully in accordance with the deployment specs in `specs/technical.md`.
+2. The app **starts and listens for requests**.
+
+## Verification Rules
+- Do **NOT** send test requests to the app — only verify that it boots and listens.
+- Keep changes consistent with existing specs; if a task conflicts with a spec, flag it instead of silently deviating.

@@ -14,6 +14,11 @@ All requirements live in the [`specs/`](specs/) folder. Read the relevant spec(s
 
 Do not duplicate spec content in this file or in code comments — refer to the specs as the source of truth.
 
+## Architecture
+The current implementation structure (modules, packages, auth, database, deployment topology) is
+documented in [`ARCHITECTURE.md`](ARCHITECTURE.md). Read it before making structural changes, and
+update it whenever the architecture changes.
+
 ## Definition of Done
 For each task, consider it **finished** only when:
 

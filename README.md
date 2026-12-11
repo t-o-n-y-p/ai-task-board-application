@@ -1,7 +1,8 @@
 # ai-task-board-application
 
-Task board web application. Currently implements the boards management page (`/boards`) and
-user login/authorization (`/login`). All other functionality is out of scope for now.
+Task board web application. Currently implements the boards management page (`/boards`), the board
+page with columns (`/board/{id}`, card functionality not implemented yet), and user
+login/authorization (`/login`). All other functionality is out of scope for now.
 
 ## Tech stack
 
@@ -12,7 +13,8 @@ user login/authorization (`/login`). All other functionality is out of scope for
 
 ## Authorization model
 
-- Session cookie established by the backend on `POST /api/auth/login`.
+- Session cookie established by the backend on `POST /api/auth/login`; sessions are stored in
+  PostgreSQL (Spring Session), so they survive backend restarts.
 - Per `specs/login.md`: a username of 2–16 Latin letters (case-insensitive) and a password of at
   least 8 characters; if no user exists with the given name, the user is created and logged in
   immediately. Passwords are stored only as BCrypt hashes.

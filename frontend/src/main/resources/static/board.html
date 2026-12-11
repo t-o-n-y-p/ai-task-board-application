@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Доска</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="conn-banner" class="conn-banner hidden" role="status"></div>
+  <header class="page-header">
+    <div class="header-left">
+      <a class="back-link" href="/boards">&larr; Все доски</a>
+      <h1 id="board-name">Доска</h1>
+    </div>
+    <div class="header-actions">
+      <button id="add-column-btn" type="button" class="primary">Добавить колонку</button>
+      <button id="logout-btn" type="button">Выйти</button>
+    </div>
+  </header>
+  <main class="board-main">
+    <p id="status" class="status" role="status"></p>
+    <div id="columns" class="columns"></div>
+  </main>
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <form id="column-form" class="modal">
+      <h2 id="modal-title">Новая колонка</h2>
+      <label for="column-name">Название</label>
+      <input id="column-name" name="name" type="text" required maxlength="255" autocomplete="off">
+      <div class="modal-actions">
+        <button type="submit" id="modal-submit" class="primary">Сохранить</button>
+        <button type="button" id="modal-cancel">Отмена</button>
+      </div>
+    </form>
+  </div>
+  <script src="/config.js"></script>
+  <script src="/board.js"></script>
+</body>
+</html>

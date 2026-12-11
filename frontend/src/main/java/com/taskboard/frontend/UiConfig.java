@@ -12,5 +12,6 @@ public class UiConfig implements WebMvcConfigurer {
         registry.addViewController("/").setViewName("forward:/index.html");
         registry.addViewController("/boards").setViewName("forward:/index.html");
         registry.addViewController("/login").setViewName("forward:/login.html");
+        registry.addViewController("/board/{id}").setViewName("forward:/board.html");
     }
 }

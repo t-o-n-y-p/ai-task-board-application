@@ -1,5 +1,6 @@
 package com.taskboard.backend.web;
 
+import com.taskboard.backend.board.BoardColumnNotFoundException;
 import com.taskboard.backend.board.BoardNotFoundException;
 import com.taskboard.backend.user.InvalidCredentialsException;
 import java.time.Instant;
@@ -18,6 +19,11 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(BoardNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(BoardNotFoundException ex) {
+        return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(BoardColumnNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleColumnNotFound(BoardColumnNotFoundException ex) {
         return buildResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 

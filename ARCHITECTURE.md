@@ -6,9 +6,9 @@ describes implementation structure and should be updated whenever the structure 
 
 ## Overview
 
-The application is a task board tool. Currently implemented: user login/authorization and board
-management (`/login`, `/boards`). Everything else in the specs (board contents, columns, cards,
-etc.) is not implemented yet.
+The application is a task board tool. Currently implemented: user login/authorization, board
+management, and the board page with columns (`/login`, `/boards`, `/board/{id}`). Card-related
+functionality (cards, labels, assignee autocomplete, filters) is not implemented yet.
 
 It is a two-service system with a shared PostgreSQL database:
 
@@ -28,17 +28,21 @@ Package layout under `com.taskboard.backend`:
 
 | Package | Contents |
 |---|---|
-| `board` | `Board` entity (UUID4 id, name), `BoardRepository`, `BoardService` (paginated list with stable sort, create/rename/delete), `BoardNotFoundException` |
+| `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query), `BoardService` (paginated list with stable sort, create/rename/delete); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering), `BoardColumnNotFoundException` |
 | `user` | `User` entity (UUID4 id, name stored lowercased, BCrypt `passwordHash`), `UserRepository`, `UserService` (login-or-register per `specs/login.md`), `InvalidCredentialsException` |
-| `web` | `BoardController` (`/api/boards`), `AuthController` (`/api/auth/login|me|logout`), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
+| `web` | `BoardController` (`/api/boards`), `BoardColumnController` (`/api/boards/{id}/columns`), `AuthController` (`/api/auth/login|me|logout`), `BoardEventsController` (SSE `/api/boards/{id}/events`), `BoardEventPublisher` (per-board SSE hub), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
 | `config` | `SecurityConfig` (Spring Security session auth; only `/api/auth/login` is public), `WebConfig` (`CorsConfigurationSource` bean, credentials allowed for the frontend origin) |
 
 Key decisions:
 
 - **Persistence:** Spring Data JPA with `ddl-auto: validate`; schema changes happen exclusively
   through Flyway migrations in `src/main/resources/db/migration` (`V1__create_boards.sql`,
-  `V2__create_users.sql`). Never let Hibernate alter the schema.
-- **Authentication:** container-managed HTTP sessions (a `JSESSIONID` cookie), established by
+  `V2__create_users.sql`, `V3__create_columns.sql`). Never let Hibernate alter the schema.
+  Columns live in the `board_columns` table ("column" is SQL-reserved) and cascade-delete with
+  their board.
+- **Authentication:** HTTP sessions (a `JSESSIONID` cookie) backed by **PostgreSQL via Spring
+  Session** (`spring-boot-starter-session-jdbc`, schema created by Spring Session itself — it is
+  not a Flyway migration), so sessions **survive backend restarts**. The session is established by
   `POST /api/auth/login` with session-fixation protection. Passwords are stored only as BCrypt
   hashes. CSRF protection is disabled deliberately: the API is same-site (frontend and backend are
   sibling ports on the same host), so protection relies on the `SameSite=Lax` cookie plus the
@@ -52,11 +56,16 @@ Key decisions:
 ## Frontend (`frontend/`)
 
 - `FrontendApplication` + `UiConfig` (view forwards: `/` and `/boards` → `index.html`, `/login` →
-  `login.html`) + `AppConfigController` (serves `/config.js`, injecting the backend URL so no
-  endpoint is hardcoded in the UI).
+  `login.html`, `/board/{id}` → `board.html`) + `AppConfigController` (serves `/config.js`,
+  injecting the backend URL so no endpoint is hardcoded in the UI).
 - `src/main/resources/static/` holds the entire UI: `index.html`/`app.js` (board management),
-  `login.html`/`login.js` (login), `styles.css`. All API calls go through a small `api()` helper
-  that sends `credentials: "include"` and redirects to `/login` on any 401.
+  `login.html`/`login.js` (login), `board.html`/`board.js` (board page: columns, real-time
+  updates), `styles.css`. All API calls go through a small `api()` helper that sends
+  `credentials: "include"` and redirects to `/login` on any 401.
+- **Real-time updates:** the board page keeps an SSE connection
+  (`EventSource` with credentials) to `GET /api/boards/{id}/events`; on `columns-changed` it
+  refetches the authoritative column list. SSE errors drive the connection-lost/restored banner
+  (EventSource reconnects automatically).
 - The frontend has no database access and no server-side logic beyond routing and config — it is a
   static host for the browser-side app.
 

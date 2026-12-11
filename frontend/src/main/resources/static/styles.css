@@ -224,3 +224,112 @@ button.danger {
   margin: 0 0 12px;
   text-align: center;
 }
+
+/* --- Board page --- */
+
+.board-main {
+  max-width: none;
+  margin: 24px 32px;
+}
+
+.header-left {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.header-left h1 {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.back-link {
+  color: #0c66e4;
+  text-decoration: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.back-link:hover {
+  text-decoration: underline;
+}
+
+.conn-banner {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  padding: 8px 16px;
+  text-align: center;
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.conn-banner.lost {
+  background: #ae2e24;
+}
+
+.conn-banner.restored {
+  background: #22a061;
+}
+
+.conn-banner.hidden {
+  display: none;
+}
+
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 12px;
+}
+
+.column {
+  flex: 0 0 280px;
+  background: #f1f2f4;
+  border-radius: 6px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.column-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.column-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.column-body {
+  min-height: 40px;
+}
+
+.icon-btn {
+  padding: 2px 6px;
+  font-size: 13px;
+  line-height: 1;
+  border: none;
+  background: transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  color: #44546f;
+}
+
+.icon-btn:hover {
+  background: #dfe1e6;
+}
+
+.icon-btn.danger:hover {
+  background: #ffebe6;
+  color: #ae2e24;
+}

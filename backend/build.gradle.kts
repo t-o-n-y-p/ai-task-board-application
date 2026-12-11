@@ -14,6 +14,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-security")
     // Spring Boot 4 moved Flyway auto-configuration into this dedicated module
     implementation("org.springframework.boot:spring-boot-flyway")
+    // Sessions are stored in PostgreSQL so a backend restart does not log users out
+    implementation("org.springframework.boot:spring-boot-starter-session-jdbc")
     runtimeOnly("org.flywaydb:flyway-database-postgresql")
     runtimeOnly("org.postgresql:postgresql")
 

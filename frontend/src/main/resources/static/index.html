@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Управление досками</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="page-header">
+    <h1>Управление досками</h1>
+    <button id="add-board-btn" type="button" class="primary">Добавить доску</button>
+  </header>
+
+  <main>
+    <p id="status" class="status" role="status"></p>
+    <ul id="board-list" class="board-list"></ul>
+    <div class="pagination">
+      <button id="prev-page" type="button">Назад</button>
+      <span id="page-info"></span>
+      <button id="next-page" type="button">Вперёд</button>
+    </div>
+  </main>
+
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h2 id="modal-title"></h2>
+      <form id="board-form">
+        <label for="board-name">Название доски</label>
+        <input id="board-name" name="name" type="text" maxlength="255" required autocomplete="off">
+        <div class="modal-actions">
+          <button type="submit" id="modal-submit" class="primary">Сохранить</button>
+          <button type="button" id="modal-cancel">Отмена</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

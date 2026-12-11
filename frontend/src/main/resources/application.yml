@@ -1,0 +1,9 @@
+spring:
+  application:
+    name: task-board-frontend
+
+server:
+  port: 8081
+
+app:
+  api-base-url: ${BACKEND_URL:http://localhost:8080}

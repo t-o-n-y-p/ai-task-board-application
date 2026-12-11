@@ -132,7 +132,7 @@ function renderColumns(columns, cards) {
     addCardBtn.textContent = "+ Добавить карточку";
     addCardBtn.addEventListener("click", () => openCardModal(column));
 
-    section.append(header, body, addCardBtn);
+    section.append(header, addCardBtn, body);
     columnsEl.appendChild(section);
   }
   addBtn.disabled = columns.length >= MAX_COLUMNS;
@@ -400,10 +400,15 @@ cardLabelInput.addEventListener("input", () => {
       const res = await api("/api/labels/suggestions?prefix=" + encodeURIComponent(prefix));
       const labels = await res.json();
       const items = labels.map((l) => ({ text: l.name, value: l.name }));
-      // Add "create new label" option if the typed text doesn't match an existing label exactly
+      // Place the "create new label" option above the suggestions (specs/board.md)
+      // when the typed text doesn't match an existing label exactly.
       const exactMatch = labels.some((l) => l.name.toLowerCase() === prefix.toLowerCase());
       if (!exactMatch) {
-        items.push({ text: "+ Создать метку \"" + prefix + "\"", value: prefix, className: "new-label" });
+        items.unshift({
+          text: "+ Создать метку \"" + prefix + "\"",
+          value: prefix,
+          className: "new-label",
+        });
       }
       showSuggestions(labelSuggestions, items, (value) => {
         addLabel(value);

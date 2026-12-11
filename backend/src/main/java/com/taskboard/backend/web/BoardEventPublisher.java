@@ -51,13 +51,21 @@ public class BoardEventPublisher {
     }
 
     public void publishColumnsChanged(UUID boardId) {
+        sendEvent(boardId, "columns-changed");
+    }
+
+    public void publishCardsChanged(UUID boardId) {
+        sendEvent(boardId, "cards-changed");
+    }
+
+    private void sendEvent(UUID boardId, String eventName) {
         List<SseEmitter> emitters = emittersByBoard.get(boardId);
         if (emitters == null) {
             return;
         }
         for (SseEmitter emitter : emitters) {
             try {
-                emitter.send(SseEmitter.event().name("columns-changed").data("{}"));
+                emitter.send(SseEmitter.event().name(eventName).data("{}"));
             } catch (IOException | IllegalStateException ex) {
                 emitter.complete();
                 remove(boardId, emitter);

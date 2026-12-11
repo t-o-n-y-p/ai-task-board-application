@@ -13,7 +13,22 @@ const submitBtn = document.getElementById("modal-submit");
 const cancelBtn = document.getElementById("modal-cancel");
 const connBanner = document.getElementById("conn-banner");
 
+// Card modal elements
+const cardOverlay = document.getElementById("card-modal-overlay");
+const cardForm = document.getElementById("card-form");
+const cardNameInput = document.getElementById("card-name-input");
+const cardDescInput = document.getElementById("card-desc");
+const cardAssigneeInput = document.getElementById("card-assignee");
+const assigneeSuggestions = document.getElementById("assignee-suggestions");
+const cardLabelInput = document.getElementById("card-label-input");
+const labelSuggestions = document.getElementById("label-suggestions");
+const labelChipsEl = document.getElementById("label-chips");
+const cardSubmitBtn = document.getElementById("card-submit");
+const cardCancelBtn = document.getElementById("card-cancel");
+
 let editingColumnId = null;
+let creatingCardForColumnId = null;
+let selectedLabels = []; // Array of label name strings chosen for the new card
 
 async function api(path, options) {
   const response = await fetch(window.API_BASE_URL + path, {
@@ -41,29 +56,41 @@ async function api(path, options) {
   return response;
 }
 
-async function loadColumns() {
+async function loadBoard() {
   statusEl.textContent = "";
   try {
-    const response = await api("/api/boards/" + boardId + "/columns");
-    const columns = await response.json();
-    renderColumns(columns);
+    const [colRes, cardRes] = await Promise.all([
+      api("/api/boards/" + boardId + "/columns"),
+      api("/api/boards/" + boardId + "/cards"),
+    ]);
+    const columns = await colRes.json();
+    const cards = await cardRes.json();
+    renderColumns(columns, cards);
   } catch (error) {
     if (error.message.includes("not found")) {
       statusEl.textContent = "Доска не найдена. " + error.message;
       addBtn.disabled = true;
     } else {
-      statusEl.textContent = "Не удалось загрузить колонки: " + error.message;
+      statusEl.textContent = "Не удалось загрузить доску: " + error.message;
     }
   }
 }
 
-function renderColumns(columns) {
+function renderColumns(columns, cards) {
   columnsEl.innerHTML = "";
   if (columns.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty";
     empty.textContent = "На доске нет колонок. Добавьте первую колонку.";
     columnsEl.appendChild(empty);
+  }
+  // Group cards by columnId for efficient lookup
+  const cardsByColumn = {};
+  for (const card of cards) {
+    if (!cardsByColumn[card.columnId]) {
+      cardsByColumn[card.columnId] = [];
+    }
+    cardsByColumn[card.columnId].push(card);
   }
   for (const column of columns) {
     const section = document.createElement("section");
@@ -91,11 +118,21 @@ function renderColumns(columns) {
 
     header.append(title, renameBtn, deleteBtn);
 
-    // Card area: card functionality is out of scope for now.
+    // Card area
     const body = document.createElement("div");
     body.className = "column-body";
+    const columnCards = cardsByColumn[column.id] || [];
+    for (const card of columnCards) {
+      body.appendChild(renderCard(card));
+    }
 
-    section.append(header, body);
+    const addCardBtn = document.createElement("button");
+    addCardBtn.type = "button";
+    addCardBtn.className = "add-card-btn";
+    addCardBtn.textContent = "+ Добавить карточку";
+    addCardBtn.addEventListener("click", () => openCardModal(column));
+
+    section.append(header, body, addCardBtn);
     columnsEl.appendChild(section);
   }
   addBtn.disabled = columns.length >= MAX_COLUMNS;
@@ -114,6 +151,47 @@ async function loadBoardName() {
   } catch (error) {
     // Keep the default heading if the board list cannot be loaded.
   }
+}
+
+function renderCard(card) {
+  const el = document.createElement("div");
+  el.className = "card";
+
+  const nameEl = document.createElement("p");
+  nameEl.className = "card-name";
+  nameEl.textContent = card.name;
+  el.appendChild(nameEl);
+
+  const meta = document.createElement("div");
+  meta.className = "card-meta";
+
+  if (card.assigneeName) {
+    const assigneeEl = document.createElement("span");
+    assigneeEl.className = "card-assignee";
+    assigneeEl.textContent = "👤 " + card.assigneeName;
+    meta.appendChild(assigneeEl);
+  }
+
+  if (card.labels && card.labels.length > 0) {
+    const maxVisible = 5;
+    const visible = card.labels.slice(0, maxVisible);
+    const extra = card.labels.length - maxVisible;
+    for (const label of visible) {
+      const labelEl = document.createElement("span");
+      labelEl.className = "card-label";
+      labelEl.textContent = label;
+      meta.appendChild(labelEl);
+    }
+    if (extra > 0) {
+      const extraEl = document.createElement("span");
+      extraEl.className = "card-label card-label-extra";
+      extraEl.textContent = "+" + extra;
+      meta.appendChild(extraEl);
+    }
+  }
+
+  el.appendChild(meta);
+  return el;
 }
 
 function openModal(column) {
@@ -149,7 +227,7 @@ form.addEventListener("submit", async (event) => {
       });
     }
     closeModal();
-    await loadColumns();
+    await loadBoard();
   } catch (error) {
     statusEl.textContent = error.message;
   } finally {
@@ -163,11 +241,192 @@ async function deleteColumn(column) {
   }
   try {
     await api("/api/boards/" + boardId + "/columns/" + column.id, { method: "DELETE" });
-    await loadColumns();
+    await loadBoard();
   } catch (error) {
     statusEl.textContent = error.message;
   }
 }
+
+// --- Card creation modal ---
+
+function openCardModal(column) {
+  creatingCardForColumnId = column.id;
+  selectedLabels = [];
+  cardNameInput.value = "";
+  cardDescInput.value = "";
+  cardAssigneeInput.value = "";
+  cardLabelInput.value = "";
+  renderLabelChips();
+  hideSuggestions(assigneeSuggestions);
+  hideSuggestions(labelSuggestions);
+  cardOverlay.classList.remove("hidden");
+  cardNameInput.focus();
+}
+
+function closeCardModal() {
+  cardOverlay.classList.add("hidden");
+  creatingCardForColumnId = null;
+  selectedLabels = [];
+}
+
+cardCancelBtn.addEventListener("click", closeCardModal);
+cardOverlay.addEventListener("click", (event) => {
+  if (event.target === cardOverlay) {
+    closeCardModal();
+  }
+});
+
+cardForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = cardNameInput.value.trim();
+  if (!name) return;
+  cardSubmitBtn.disabled = true;
+  try {
+    await api("/api/boards/" + boardId + "/columns/" + creatingCardForColumnId + "/cards", {
+      method: "POST",
+      body: JSON.stringify({
+        name: name,
+        description: cardDescInput.value.trim() || null,
+        assigneeName: cardAssigneeInput.value.trim() || null,
+        labelNames: selectedLabels.length > 0 ? selectedLabels : null,
+      }),
+    });
+    closeCardModal();
+    await loadBoard();
+  } catch (error) {
+    statusEl.textContent = error.message;
+  } finally {
+    cardSubmitBtn.disabled = false;
+  }
+});
+
+// --- Label chips ---
+
+function renderLabelChips() {
+  labelChipsEl.innerHTML = "";
+  for (const label of selectedLabels) {
+    const chip = document.createElement("span");
+    chip.className = "label-chip";
+    chip.textContent = label;
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "label-chip-remove";
+    removeBtn.textContent = "×";
+    removeBtn.addEventListener("click", () => {
+      selectedLabels = selectedLabels.filter((l) => l !== label);
+      renderLabelChips();
+    });
+    chip.appendChild(removeBtn);
+    labelChipsEl.appendChild(chip);
+  }
+}
+
+function addLabel(labelName) {
+  const trimmed = labelName.trim();
+  if (trimmed && !selectedLabels.includes(trimmed)) {
+    selectedLabels.push(trimmed);
+    renderLabelChips();
+  }
+  cardLabelInput.value = "";
+  hideSuggestions(labelSuggestions);
+}
+
+// --- Autocomplete suggestions ---
+
+function hideSuggestions(list) {
+  list.classList.add("hidden");
+  list.innerHTML = "";
+}
+
+function showSuggestions(list, items, onSelect) {
+  list.innerHTML = "";
+  if (items.length === 0) {
+    hideSuggestions(list);
+    return;
+  }
+  for (const item of items) {
+    const li = document.createElement("li");
+    li.textContent = item.text || item;
+    if (item.className) li.className = item.className;
+    li.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      onSelect(item.value || item);
+    });
+    list.appendChild(li);
+  }
+  list.classList.remove("hidden");
+}
+
+let assigneeDebounce = null;
+cardAssigneeInput.addEventListener("input", () => {
+  clearTimeout(assigneeDebounce);
+  const prefix = cardAssigneeInput.value.trim();
+  if (!prefix) {
+    hideSuggestions(assigneeSuggestions);
+    return;
+  }
+  assigneeDebounce = setTimeout(async () => {
+    try {
+      const res = await api("/api/users/suggestions?prefix=" + encodeURIComponent(prefix));
+      const users = await res.json();
+      showSuggestions(
+        assigneeSuggestions,
+        users.map((u) => u.name),
+        (name) => {
+          cardAssigneeInput.value = name;
+          hideSuggestions(assigneeSuggestions);
+        },
+      );
+    } catch (error) {
+      hideSuggestions(assigneeSuggestions);
+    }
+  }, 200);
+});
+
+cardAssigneeInput.addEventListener("blur", () => {
+  setTimeout(() => hideSuggestions(assigneeSuggestions), 150);
+});
+
+let labelDebounce = null;
+cardLabelInput.addEventListener("input", () => {
+  clearTimeout(labelDebounce);
+  const prefix = cardLabelInput.value.trim();
+  if (!prefix) {
+    hideSuggestions(labelSuggestions);
+    return;
+  }
+  labelDebounce = setTimeout(async () => {
+    try {
+      const res = await api("/api/labels/suggestions?prefix=" + encodeURIComponent(prefix));
+      const labels = await res.json();
+      const items = labels.map((l) => ({ text: l.name, value: l.name }));
+      // Add "create new label" option if the typed text doesn't match an existing label exactly
+      const exactMatch = labels.some((l) => l.name.toLowerCase() === prefix.toLowerCase());
+      if (!exactMatch) {
+        items.push({ text: "+ Создать метку \"" + prefix + "\"", value: prefix, className: "new-label" });
+      }
+      showSuggestions(labelSuggestions, items, (value) => {
+        addLabel(value);
+      });
+    } catch (error) {
+      hideSuggestions(labelSuggestions);
+    }
+  }, 200);
+});
+
+cardLabelInput.addEventListener("blur", () => {
+  setTimeout(() => hideSuggestions(labelSuggestions), 150);
+});
+
+cardLabelInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    const prefix = cardLabelInput.value.trim();
+    if (prefix) {
+      addLabel(prefix);
+    }
+  }
+});
 
 // Real-time updates and connection status (specs/board.md "Синхронизация").
 let restoredTimer = null;
@@ -199,7 +458,10 @@ function openEventStream() {
     { withCredentials: true },
   );
   events.addEventListener("columns-changed", () => {
-    loadColumns();
+    loadBoard();
+  });
+  events.addEventListener("cards-changed", () => {
+    loadBoard();
   });
   events.onopen = () => {
     // Announce recovery only when the "connection lost" banner is currently shown;
@@ -270,5 +532,5 @@ overlay.addEventListener("click", (event) => {
 });
 
 loadBoardName();
-loadColumns();
+loadBoard();
 openEventStream();

@@ -4,7 +4,7 @@
 ### Стек технологий
 - Java 21
 - Gradle 9, два модуля: backend и frontend
-- Version catalog для зависимостей
+- Version catalog для всех зависимостей: всех плагинов, всех библиотек и пр. Кроме случаев, где не позволяет техническая возможность, не должно быть захардкоженных строк.
 - Spring Boot 4 и для backend, и для frontend
 - Плагин spotless - линтер
 - PostgreSQL в качестве БД, миграции - flyway; не нужно подключать in-memory БД, для тестов использовать testcontainers 

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход в систему</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="login-main">
+    <form id="login-form" class="login-card" novalidate>
+      <h1>Вход в систему</h1>
+      <label for="username">Имя пользователя</label>
+      <input id="username" name="username" type="text" required
+             pattern="[A-Za-z]{2,16}" minlength="2" maxlength="16"
+             autocomplete="username" autofocus>
+      <label for="password">Пароль</label>
+      <input id="password" name="password" type="password" required minlength="8"
+             autocomplete="current-password">
+      <p id="login-error" class="status" role="status"></p>
+      <button type="submit" id="login-submit" class="primary">Войти</button>
+    </form>
+  </main>
+  <script src="config.js"></script>
+  <script src="login.js"></script>
+</body>
+</html>

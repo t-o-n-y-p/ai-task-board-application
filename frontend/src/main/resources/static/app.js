@@ -20,8 +20,14 @@ const cancelBtn = document.getElementById("modal-cancel");
 async function api(path, options) {
   const response = await fetch(window.API_BASE_URL + path, {
     headers: { "Content-Type": "application/json" },
+    credentials: "include",
     ...options,
   });
+  if (response.status === 401) {
+    // No active session: the user must log in (specs/navigation.md)
+    window.location.href = "/login";
+    throw new Error("Требуется вход в систему");
+  }
   if (!response.ok) {
     let message = "Ошибка запроса (HTTP " + response.status + ")";
     try {
@@ -152,6 +158,16 @@ async function deleteBoard(board) {
 
 addBtn.addEventListener("click", () => openModal(null));
 cancelBtn.addEventListener("click", closeModal);
+
+const logoutBtn = document.getElementById("logout-btn");
+logoutBtn.addEventListener("click", async () => {
+  try {
+    await api("/api/auth/logout", { method: "POST" });
+  } catch (error) {
+    // Redirect to the login page regardless of the logout result.
+  }
+  window.location.href = "/login";
+});
 overlay.addEventListener("click", (event) => {
   if (event.target === overlay) {
     closeModal();

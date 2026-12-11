@@ -1,13 +1,24 @@
 # ai-task-board-application
 
-Task board web application. Currently implements the boards management page (`/boards`) without authorization; all other functionality is out of scope for now.
+Task board web application. Currently implements the boards management page (`/boards`) and
+user login/authorization (`/login`). All other functionality is out of scope for now.
 
 ## Tech stack
 
 - Java 21, Gradle 9 (multi-module: `backend`, `frontend`), version catalog
-- Spring Boot 4 (backend and frontend)
+- Spring Boot 4 (backend and frontend), Spring Security (session-based authentication)
 - PostgreSQL + Flyway migrations
 - Spotless (code formatting/linting)
+
+## Authorization model
+
+- Session cookie established by the backend on `POST /api/auth/login`.
+- Per `specs/login.md`: a username of 2–16 Latin letters (case-insensitive) and a password of at
+  least 8 characters; if no user exists with the given name, the user is created and logged in
+  immediately. Passwords are stored only as BCrypt hashes.
+- All board endpoints (`/api/boards`) require an authenticated session; unauthenticated requests
+  receive HTTP 401 and the frontend redirects to `/login`.
+- `GET /api/auth/me` returns the current user; `POST /api/auth/logout` ends the session.
 
 ## Running
 

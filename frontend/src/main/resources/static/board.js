@@ -33,6 +33,10 @@ let editingCardId = null; // Card being edited in the modal (null = create mode)
 let draggedCardId = null; // Card currently dragged over the board (specs/board.md)
 let selectedLabels = []; // Array of label name strings chosen for the card
 
+// Full (unfiltered) card order per column id, rebuilt on every render. Used to translate a
+// drop slot among the visible cards into a server position while a filter hides some cards.
+const fullColumnCards = new Map();
+
 // Live indicator showing where the dragged card will land inside a column.
 const dropIndicator = document.createElement("div");
 dropIndicator.className = "card-drop-indicator";
@@ -110,6 +114,7 @@ async function loadBoard() {
 
 function renderColumns(columns, cards) {
   columnsEl.innerHTML = "";
+  fullColumnCards.clear();
   if (columns.length === 0) {
     const empty = document.createElement("p");
     empty.className = "empty";
@@ -180,7 +185,8 @@ function renderColumns(columns, cards) {
       clearDropIndicator();
       const cardId = draggedCardId || event.dataTransfer.getData("text/plain");
       if (!cardId) return;
-      const position = getInsertionIndex(body, event.clientY);
+      const visibleIndex = getInsertionIndex(body, event.clientY);
+      const position = toServerPosition(column.id, cardId, visibleIndex);
       draggedCardId = null;
       try {
         await api("/api/boards/" + boardId + "/cards/" + cardId + "/move", {
@@ -193,6 +199,7 @@ function renderColumns(columns, cards) {
       }
     });
     const columnCards = cardsByColumn[column.id] || [];
+    fullColumnCards.set(column.id, columnCards);
     let visibleCount = 0;
     for (const card of columnCards) {
       if (activeFilter && !cardMatchesFilter(card)) {
@@ -245,10 +252,10 @@ function renderCard(card) {
   // Clicking a card shows the details modal (specs/board.md); editing starts from there.
   el.addEventListener("click", () => openCardDetailsModal(card));
 
-  // Drag & drop to move the card between or within columns (specs/board.md).
-  // Disabled while a filter is active: the visible cards are no longer a contiguous 0..n-1
-  // sequence, so insertion indices computed from the DOM would be wrong on the server.
-  el.draggable = !activeFilter;
+  // Drag & drop to move the card between or within columns (specs/board.md). Works with an
+  // active filter too: the drop slot among the visible cards is translated into a position
+  // against the column's full order (see toServerPosition).
+  el.draggable = true;
   el.addEventListener("dragstart", (event) => {
     draggedCardId = card.id;
     event.dataTransfer.effectAllowed = "move";
@@ -338,6 +345,26 @@ function getInsertionIndex(body, y) {
     }
   }
   return cards.length;
+}
+
+/**
+ * Translates a drop slot among the visible cards of a column into a position in the column's
+ * full (unfiltered) order, so cards can be moved while a filter hides some of them. The card
+ * lands right before the visible card under the drop point, or at the end of the column when
+ * dropped past the last visible one; hidden cards keep their slots. Without an active filter
+ * this is exactly the visible index.
+ */
+function toServerPosition(columnId, draggedCardId_, visibleIndex) {
+  const full = (fullColumnCards.get(columnId) || []).filter((c) => c.id !== draggedCardId_);
+  const visible = full.filter((card) => cardMatchesFilter(card));
+  if (visible.length === 0) {
+    return 0;
+  }
+  if (visibleIndex >= visible.length) {
+    return full.length;
+  }
+  const boundary = visible[visibleIndex];
+  return full.findIndex((c) => c.id === boundary.id);
 }
 
 function openModal(column) {

@@ -13,7 +13,7 @@ public class Card {
     @jakarta.persistence.Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
-    @jakarta.persistence.Column(name = "column_id", nullable = false, updatable = false)
+    @jakarta.persistence.Column(name = "column_id", nullable = false)
     private UUID columnId;
 
     @jakarta.persistence.Column(name = "name", nullable = false)
@@ -62,5 +62,21 @@ public class Card {
 
     public int getPosition() {
         return position;
+    }
+
+    public void update(String newName, String newDescription, UUID newAssigneeId) {
+        this.name = newName;
+        this.description = newDescription;
+        this.assigneeId = newAssigneeId;
+    }
+
+    /** Moves the card to another column (or repositions it within the same one). */
+    public void moveTo(UUID newColumnId, int newPosition) {
+        this.columnId = newColumnId;
+        this.position = newPosition;
+    }
+
+    public void setPosition(int newPosition) {
+        this.position = newPosition;
     }
 }

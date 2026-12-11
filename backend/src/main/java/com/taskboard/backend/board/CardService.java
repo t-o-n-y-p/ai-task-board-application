@@ -94,6 +94,61 @@ public class CardService {
         return buildViews(List.of(card)).get(0);
     }
 
+    /**
+     * Updates the card's name, description and assignee. When labelNames is not null the card's
+     * labels are replaced with the given ones (find-or-create by name); null keeps them unchanged.
+     */
+    @Transactional
+    public CardView update(
+            UUID boardId, UUID cardId, String name, String description, String assigneeName, List<String> labelNames) {
+        Card card = requireCardInBoard(boardId, cardId);
+        card.update(validateName(name), normalizeDescription(description), resolveAssigneeId(assigneeName));
+        if (labelNames != null) {
+            cardLabelRepository.deleteByCardId(cardId);
+            cardLabelRepository.flush();
+            for (String labelName : labelNames) {
+                Label label = labelService.findOrCreate(labelName);
+                cardLabelRepository.save(new CardLabel(cardId, label.getId()));
+            }
+        }
+        return buildViews(List.of(card)).get(0);
+    }
+
+    /**
+     * Moves the card to the given position of the target column. Positions of both the source and
+     * the target column are re-indexed so they stay contiguous (specs/board.md).
+     */
+    @Transactional
+    public CardView move(UUID boardId, UUID cardId, UUID targetColumnId, int position) {
+        Card card = requireCardInBoard(boardId, cardId);
+        BoardColumn targetColumn = requireColumn(boardId, targetColumnId);
+        List<Card> source = cardRepository.findByColumnIdOrderByPositionAsc(card.getColumnId());
+        List<Card> target = cardRepository.findByColumnIdOrderByPositionAsc(targetColumnId);
+        source.removeIf(c -> c.getId().equals(cardId));
+        // No-op for cross-column moves; removes the card from its old slot for in-column moves.
+        target.removeIf(c -> c.getId().equals(cardId));
+        reindex(source);
+        int index = Math.max(0, Math.min(position, target.size()));
+        card.moveTo(targetColumn.getId(), index);
+        target.add(index, card);
+        reindex(target);
+        return buildViews(List.of(card)).get(0);
+    }
+
+    private void reindex(List<Card> cards) {
+        for (int i = 0; i < cards.size(); i++) {
+            cards.get(i).setPosition(i);
+        }
+    }
+
+    private Card requireCardInBoard(UUID boardId, UUID cardId) {
+        Card card = cardRepository.findById(cardId).orElseThrow(() -> new CardNotFoundException(cardId));
+        columnRepository
+                .findByIdAndBoardId(card.getColumnId(), boardId)
+                .orElseThrow(() -> new BoardColumnNotFoundException(card.getColumnId()));
+        return card;
+    }
+
     private UUID resolveAssigneeId(String assigneeName) {
         if (assigneeName == null || assigneeName.isBlank()) {
             return null;

@@ -9,4 +9,6 @@ public interface CardLabelRepository extends JpaRepository<CardLabel, CardLabel.
     List<CardLabel> findByCardId(UUID cardId);
 
     List<CardLabel> findByCardIdIn(List<UUID> cardIds);
+
+    void deleteByCardId(UUID cardId);
 }

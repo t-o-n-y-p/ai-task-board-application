@@ -29,9 +29,9 @@ Package layout under `com.taskboard.backend`:
 
 | Package | Contents |
 |---|---|
-| `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query), `BoardService` (paginated list with stable sort, create/rename/delete); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering), `BoardColumnNotFoundException`; `Card` entity (column id, name, description, assignee id, position), `CardRepository`, `CardService` (list by board/column, create with label resolution); `Label` entity (name, unique), `LabelRepository`, `LabelService` (find-or-create, suggestions); `CardLabel` join entity (composite key card+label), `CardLabelRepository` |
+| `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query), `BoardService` (paginated list with stable sort, create/rename/delete); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering), `BoardColumnNotFoundException`; `Card` entity (column id, name, description, assignee id, position), `CardRepository`, `CardService` (list by board/column, create/update with label replacement, move between/within columns with renumbering), `CardNotFoundException`; `Label` entity (name, unique), `LabelRepository`, `LabelService` (find-or-create, suggestions); `CardLabel` join entity (composite key card+label), `CardLabelRepository` |
 | `user` | `User` entity (UUID4 id, name stored lowercased, BCrypt `passwordHash`), `UserRepository` (incl. prefix search for autocomplete), `UserService` (login-or-register per `specs/login.md`), `InvalidCredentialsException` |
-| `web` | `BoardController` (`/api/boards`), `BoardColumnController` (`/api/boards/{id}/columns`), `CardController` (`/api/boards/{id}/cards`, `/api/boards/{id}/columns/{cid}/cards`), `LabelController` (`/api/labels/suggestions`, `POST /api/labels`), `UserSuggestionController` (`/api/users/suggestions`), `AuthController` (`/api/auth/login|me|logout`), `BoardEventsController` (SSE `/api/boards/{id}/events`), `BoardEventPublisher` (per-board SSE hub, publishes `columns-changed` and `cards-changed`), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
+| `web` | `BoardController` (`/api/boards`), `BoardColumnController` (`/api/boards/{id}/columns`), `CardController` (`/api/boards/{id}/cards`, `/api/boards/{id}/columns/{cid}/cards`, `PUT /api/boards/{id}/cards/{cardId}` for editing, `PUT /api/boards/{id}/cards/{cardId}/move` for moving), `LabelController` (`/api/labels/suggestions`, `POST /api/labels`), `UserSuggestionController` (`/api/users/suggestions`), `AuthController` (`/api/auth/login|me|logout`), `BoardEventsController` (SSE `/api/boards/{id}/events`), `BoardEventPublisher` (per-board SSE hub, publishes `columns-changed` and `cards-changed`), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
 | `config` | `SecurityConfig` (Spring Security session auth; only `/api/auth/login` is public), `WebConfig` (`CorsConfigurationSource` bean, credentials allowed for the frontend origin) |
 
 Key decisions:
@@ -62,7 +62,8 @@ Key decisions:
   injecting the backend URL so no endpoint is hardcoded in the UI).
 - `src/main/resources/static/` holds the entire UI: `index.html`/`app.js` (board management),
   `login.html`/`login.js` (login), `board.html`/`board.js` (board page: columns, cards, card
-  creation modal with assignee/label autocomplete, real-time updates), `styles.css`. All API calls
+  creation/editing modal with assignee/label autocomplete, drag & drop card moving, real-time
+  updates), `styles.css`. All API calls
   go through a small `api()` helper that sends `credentials: "include"` and redirects to `/login`
   on any 401.
 - **Real-time updates:** the board page keeps an SSE connection

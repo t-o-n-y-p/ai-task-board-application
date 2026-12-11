@@ -25,10 +25,24 @@ const labelSuggestions = document.getElementById("label-suggestions");
 const labelChipsEl = document.getElementById("label-chips");
 const cardSubmitBtn = document.getElementById("card-submit");
 const cardCancelBtn = document.getElementById("card-cancel");
+const cardModalTitle = document.getElementById("card-modal-title");
 
 let editingColumnId = null;
 let creatingCardForColumnId = null;
-let selectedLabels = []; // Array of label name strings chosen for the new card
+let editingCardId = null; // Card being edited in the modal (null = create mode)
+let draggedCardId = null; // Card currently dragged over the board (specs/board.md)
+let selectedLabels = []; // Array of label name strings chosen for the card
+
+// Live indicator showing where the dragged card will land inside a column.
+const dropIndicator = document.createElement("div");
+dropIndicator.className = "card-drop-indicator";
+
+function clearDropIndicator() {
+  dropIndicator.remove();
+  for (const body of columnsEl.querySelectorAll(".column-body.drag-over")) {
+    body.classList.remove("drag-over");
+  }
+}
 
 async function api(path, options) {
   const response = await fetch(window.API_BASE_URL + path, {
@@ -118,9 +132,48 @@ function renderColumns(columns, cards) {
 
     header.append(title, renameBtn, deleteBtn);
 
-    // Card area
+    // Card area (also acts as a drop zone for moving cards, specs/board.md)
     const body = document.createElement("div");
     body.className = "column-body";
+    body.dataset.columnId = column.id;
+    body.addEventListener("dragover", (event) => {
+      if (!draggedCardId) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      body.classList.add("drag-over");
+      // Show exactly where the card will land: between the two cards around the cursor.
+      const position = getInsertionIndex(body, event.clientY);
+      const cards = [...body.querySelectorAll(".card:not(.dragging)")];
+      const nextCard = cards[position] || null;
+      if (dropIndicator.parentElement !== body || dropIndicator.nextSibling !== nextCard) {
+        body.insertBefore(dropIndicator, nextCard);
+      }
+    });
+    body.addEventListener("dragleave", (event) => {
+      if (!body.contains(event.relatedTarget)) {
+        body.classList.remove("drag-over");
+        if (dropIndicator.parentElement === body) {
+          dropIndicator.remove();
+        }
+      }
+    });
+    body.addEventListener("drop", async (event) => {
+      event.preventDefault();
+      clearDropIndicator();
+      const cardId = draggedCardId || event.dataTransfer.getData("text/plain");
+      if (!cardId) return;
+      const position = getInsertionIndex(body, event.clientY);
+      draggedCardId = null;
+      try {
+        await api("/api/boards/" + boardId + "/cards/" + cardId + "/move", {
+          method: "PUT",
+          body: JSON.stringify({ columnId: column.id, position: position }),
+        });
+        await loadBoard();
+      } catch (error) {
+        statusEl.textContent = error.message;
+      }
+    });
     const columnCards = cardsByColumn[column.id] || [];
     for (const card of columnCards) {
       body.appendChild(renderCard(card));
@@ -156,6 +209,23 @@ async function loadBoardName() {
 function renderCard(card) {
   const el = document.createElement("div");
   el.className = "card";
+  el.title = "Редактировать";
+  el.addEventListener("click", () => openCardModal(null, card));
+
+  // Drag & drop to move the card between or within columns (specs/board.md)
+  el.draggable = true;
+  el.addEventListener("dragstart", (event) => {
+    draggedCardId = card.id;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", card.id);
+    el.classList.add("dragging");
+  });
+  el.addEventListener("dragend", () => {
+    draggedCardId = null;
+    el.classList.remove("dragging");
+    // The drop may have happened outside any column: never leave the indicator behind.
+    clearDropIndicator();
+  });
 
   const nameEl = document.createElement("p");
   nameEl.className = "card-name";
@@ -192,6 +262,21 @@ function renderCard(card) {
 
   el.appendChild(meta);
   return el;
+}
+
+/**
+ * Returns the index the dragged card would occupy if dropped at the given viewport Y coordinate,
+ * computed against the visible cards of the column (excluding the dragged one).
+ */
+function getInsertionIndex(body, y) {
+  const cards = [...body.querySelectorAll(".card:not(.dragging)")];
+  for (let i = 0; i < cards.length; i++) {
+    const rect = cards[i].getBoundingClientRect();
+    if (y < rect.top + rect.height / 2) {
+      return i;
+    }
+  }
+  return cards.length;
 }
 
 function openModal(column) {
@@ -247,15 +332,22 @@ async function deleteColumn(column) {
   }
 }
 
-// --- Card creation modal ---
+// --- Card creation/editing modal ---
 
-function openCardModal(column) {
-  creatingCardForColumnId = column.id;
-  selectedLabels = [];
-  cardNameInput.value = "";
-  cardDescInput.value = "";
-  cardAssigneeInput.value = "";
+/**
+ * Opens the card modal. With a column: create mode for that column.
+ * With a card (and column = null): edit mode, prefilled from the card (specs/board.md).
+ */
+function openCardModal(column, card) {
+  editingCardId = card ? card.id : null;
+  creatingCardForColumnId = card ? null : column.id;
+  selectedLabels = card && card.labels ? [...card.labels] : [];
+  cardNameInput.value = card ? card.name : "";
+  cardDescInput.value = card && card.description ? card.description : "";
+  cardAssigneeInput.value = card && card.assigneeName ? card.assigneeName : "";
   cardLabelInput.value = "";
+  cardModalTitle.textContent = card ? "Редактирование карточки" : "Новая карточка";
+  cardSubmitBtn.textContent = card ? "Сохранить" : "Создать";
   renderLabelChips();
   hideSuggestions(assigneeSuggestions);
   hideSuggestions(labelSuggestions);
@@ -266,6 +358,7 @@ function openCardModal(column) {
 function closeCardModal() {
   cardOverlay.classList.add("hidden");
   creatingCardForColumnId = null;
+  editingCardId = null;
   selectedLabels = [];
 }
 
@@ -281,16 +374,25 @@ cardForm.addEventListener("submit", async (event) => {
   const name = cardNameInput.value.trim();
   if (!name) return;
   cardSubmitBtn.disabled = true;
+  const payload = JSON.stringify({
+    name: name,
+    description: cardDescInput.value.trim() || null,
+    assigneeName: cardAssigneeInput.value.trim() || null,
+    // Always send the full label list: on update it replaces the card's labels (empty clears them).
+    labelNames: selectedLabels,
+  });
   try {
-    await api("/api/boards/" + boardId + "/columns/" + creatingCardForColumnId + "/cards", {
-      method: "POST",
-      body: JSON.stringify({
-        name: name,
-        description: cardDescInput.value.trim() || null,
-        assigneeName: cardAssigneeInput.value.trim() || null,
-        labelNames: selectedLabels.length > 0 ? selectedLabels : null,
-      }),
-    });
+    if (editingCardId) {
+      await api("/api/boards/" + boardId + "/cards/" + editingCardId, {
+        method: "PUT",
+        body: payload,
+      });
+    } else {
+      await api("/api/boards/" + boardId + "/columns/" + creatingCardForColumnId + "/cards", {
+        method: "POST",
+        body: payload,
+      });
+    }
     closeCardModal();
     await loadBoard();
   } catch (error) {

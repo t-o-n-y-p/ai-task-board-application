@@ -55,3 +55,11 @@ I've got a bug: when I open the board screen, I see it lost its styles, and no b
 ```
 Right now Docker Compose expects POSTGRES_DB, POSTGRES_USER, and POSTGRES_PASSWORD to exist in local .env. The app must be deployed via docker compose up out of the box. Add safe default values of POSTGRES_DB, POSTGRES_USER, and POSTGRES_PASSWORD, keeping environment variables. Update the technical spec accordingly.
 ```
+## Изменение требований
+Была написана спецификация на изменение требований. Задача была разбита на три подзадачи: архитектурные изменения без изменения функционала, затем реализация функционала на бэкенде и фронтенде.
+В процессе слияния новых требований со старыми агент потерял ограничение на 2 доски для одной карточки. Выяснилось это, когда его попросили пофиксить баг:
+```
+I've got a bug: when I open the "Product backlog" board, I still have the new "Attach to another board" button for the "Create the database migrations" card, although it's already on 2 boards (max value).
+```
+Агент обнаружил отсутствие требований на максимальное количество досок и задал вопрос, что делать дальше.
+В результате требование было добавлено и реализовано.

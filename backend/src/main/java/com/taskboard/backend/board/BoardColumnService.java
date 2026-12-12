@@ -13,10 +13,13 @@ public class BoardColumnService {
 
     private final BoardRepository boardRepository;
     private final BoardColumnRepository columnRepository;
+    private final CardService cardService;
 
-    public BoardColumnService(BoardRepository boardRepository, BoardColumnRepository columnRepository) {
+    public BoardColumnService(
+            BoardRepository boardRepository, BoardColumnRepository columnRepository, CardService cardService) {
         this.boardRepository = boardRepository;
         this.columnRepository = columnRepository;
+        this.cardService = cardService;
     }
 
     @Transactional(readOnly = true)
@@ -48,6 +51,9 @@ public class BoardColumnService {
         BoardColumn column = requireColumn(boardId, columnId);
         columnRepository.delete(column);
         columnRepository.flush();
+        // The DB cascade removes the column's card placements; card content that lost its last
+        // placement is deleted too (v1 behaviour), while cards still placed on other boards survive.
+        cardService.deleteUnplacedCards();
         List<BoardColumn> remaining = columnRepository.findByBoardIdOrderByPositionAsc(boardId);
         for (int i = 0; i < remaining.size(); i++) {
             remaining.get(i).setPosition(i);

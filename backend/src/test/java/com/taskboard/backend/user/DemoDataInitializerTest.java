@@ -9,6 +9,8 @@ import com.taskboard.backend.board.BoardColumn;
 import com.taskboard.backend.board.BoardColumnRepository;
 import com.taskboard.backend.board.BoardRepository;
 import com.taskboard.backend.board.Card;
+import com.taskboard.backend.board.CardPlacement;
+import com.taskboard.backend.board.CardPlacementRepository;
 import com.taskboard.backend.board.CardRepository;
 import com.taskboard.backend.config.DemoDataStateRepository;
 import java.util.HashSet;
@@ -62,6 +64,9 @@ class DemoDataInitializerTest {
     private CardRepository cardRepository;
 
     @Autowired
+    private CardPlacementRepository placementRepository;
+
+    @Autowired
     private DemoDataStateRepository demoDataStateRepository;
 
     @Autowired
@@ -94,8 +99,8 @@ class DemoDataInitializerTest {
             }
         }
 
-        // Every card sits in a column of a demo board, with a contiguous zero-based position
-        // inside its column (specs/entities.md)
+        // Every card sits in a column of a demo board via its placement, with a contiguous
+        // zero-based position inside its column (specs/entities.md)
         Set<UUID> boardIds = boards.stream().map(Board::getId).collect(Collectors.toSet());
         Set<UUID> demoUserIds =
                 userRepository.findAll().stream().map(User::getId).collect(Collectors.toSet());
@@ -103,13 +108,15 @@ class DemoDataInitializerTest {
         int withAssignee = 0;
         for (BoardColumn column : columnRepository.findAll()) {
             assertTrue(boardIds.contains(column.getBoardId()), "Column must belong to a demo board");
-            List<Card> cards = cardRepository.findByColumnIdOrderByPositionAsc(column.getId());
+            List<CardPlacement> placements = placementRepository.findByColumnIdOrderByPositionAsc(column.getId());
             List<Integer> positions =
-                    cards.stream().map(Card::getPosition).sorted().toList();
+                    placements.stream().map(CardPlacement::getPosition).sorted().toList();
             for (int i = 0; i < positions.size(); i++) {
                 assertEquals(i, positions.get(i), "Positions in column " + column.getName() + " must be contiguous");
             }
-            for (Card card : cards) {
+            for (CardPlacement placement : placements) {
+                Card card = cardRepository.findById(placement.getCardId()).orElseThrow();
+                assertEquals(column.getBoardId(), placement.getBoardId(), "Placement must point to the column's board");
                 assertNotNull(card.getName());
                 seenColumnIds.add(column.getId());
                 if (card.getAssigneeId() != null) {

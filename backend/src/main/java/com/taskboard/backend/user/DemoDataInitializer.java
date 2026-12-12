@@ -7,6 +7,8 @@ import com.taskboard.backend.board.BoardRepository;
 import com.taskboard.backend.board.Card;
 import com.taskboard.backend.board.CardLabel;
 import com.taskboard.backend.board.CardLabelRepository;
+import com.taskboard.backend.board.CardPlacement;
+import com.taskboard.backend.board.CardPlacementRepository;
 import com.taskboard.backend.board.CardRepository;
 import com.taskboard.backend.board.Label;
 import com.taskboard.backend.board.LabelRepository;
@@ -58,6 +60,8 @@ public class DemoDataInitializer implements ApplicationRunner {
 
     private final CardRepository cardRepository;
 
+    private final CardPlacementRepository placementRepository;
+
     private final LabelRepository labelRepository;
 
     private final CardLabelRepository cardLabelRepository;
@@ -73,6 +77,7 @@ public class DemoDataInitializer implements ApplicationRunner {
             BoardRepository boardRepository,
             BoardColumnRepository columnRepository,
             CardRepository cardRepository,
+            CardPlacementRepository placementRepository,
             LabelRepository labelRepository,
             CardLabelRepository cardLabelRepository,
             PasswordEncoder passwordEncoder,
@@ -82,6 +87,7 @@ public class DemoDataInitializer implements ApplicationRunner {
         this.boardRepository = boardRepository;
         this.columnRepository = columnRepository;
         this.cardRepository = cardRepository;
+        this.placementRepository = placementRepository;
         this.labelRepository = labelRepository;
         this.cardLabelRepository = cardLabelRepository;
         this.passwordEncoder = passwordEncoder;
@@ -91,6 +97,9 @@ public class DemoDataInitializer implements ApplicationRunner {
 
     /** A demo card: column key, name, description, assignee name (nullable), labels. */
     private record DemoCard(String columnKey, String name, String description, String assignee, List<String> labels) {}
+
+    /** A demo column: the board it belongs to and its id. */
+    private record DemoColumn(UUID boardId, UUID columnId) {}
 
     @Override
     @Transactional
@@ -120,13 +129,13 @@ public class DemoDataInitializer implements ApplicationRunner {
         UUID productBoard = createBoard("Product backlog");
         UUID personalBoard = createBoard("Personal");
 
-        Map<String, UUID> columnIds = new LinkedHashMap<>();
-        columnIds.put("product.backlog", createColumn(productBoard, "Backlog", 0));
-        columnIds.put("product.inProgress", createColumn(productBoard, "In progress", 1));
-        columnIds.put("product.done", createColumn(productBoard, "Done", 2));
-        columnIds.put("personal.ideas", createColumn(personalBoard, "Ideas", 0));
-        columnIds.put("personal.today", createColumn(personalBoard, "Today", 1));
-        columnIds.put("personal.later", createColumn(personalBoard, "Later", 2));
+        Map<String, DemoColumn> columns = new LinkedHashMap<>();
+        columns.put("product.backlog", new DemoColumn(productBoard, createColumn(productBoard, "Backlog", 0)));
+        columns.put("product.inProgress", new DemoColumn(productBoard, createColumn(productBoard, "In progress", 1)));
+        columns.put("product.done", new DemoColumn(productBoard, createColumn(productBoard, "Done", 2)));
+        columns.put("personal.ideas", new DemoColumn(personalBoard, createColumn(personalBoard, "Ideas", 0)));
+        columns.put("personal.today", new DemoColumn(personalBoard, createColumn(personalBoard, "Today", 1)));
+        columns.put("personal.later", new DemoColumn(personalBoard, createColumn(personalBoard, "Later", 2)));
 
         Map<String, UUID> labelIds = new LinkedHashMap<>();
         for (String name : List.of("bug", "feature", "urgent", "design", "backend", "frontend", "docs")) {
@@ -135,7 +144,7 @@ public class DemoDataInitializer implements ApplicationRunner {
 
         Map<String, Integer> positions = new LinkedHashMap<>();
         for (DemoCard demoCard : demoCards()) {
-            createCard(demoCard, columnIds.get(demoCard.columnKey()), userIds, labelIds, positions);
+            createCard(demoCard, columns.get(demoCard.columnKey()), userIds, labelIds, positions);
         }
     }
 
@@ -173,19 +182,19 @@ public class DemoDataInitializer implements ApplicationRunner {
 
     private void createCard(
             DemoCard demoCard,
-            UUID columnId,
+            DemoColumn column,
             Map<String, UUID> userIds,
             Map<String, UUID> labelIds,
             Map<String, Integer> positions) {
         // Positions are contiguous and zero-based inside every column
-        int position = positions.merge(columnId.toString(), 0, Integer::sum);
+        int position = positions.merge(column.columnId().toString(), 0, Integer::sum);
         Card card = cardRepository.saveAndFlush(new Card(
-                columnId,
                 demoCard.name(),
                 demoCard.description(),
-                demoCard.assignee() == null ? null : userIds.get(demoCard.assignee()),
-                position));
-        positions.put(columnId.toString(), position + 1);
+                demoCard.assignee() == null ? null : userIds.get(demoCard.assignee())));
+        placementRepository.saveAndFlush(
+                new CardPlacement(card.getId(), column.boardId(), column.columnId(), position));
+        positions.put(column.columnId().toString(), position + 1);
 
         List<CardLabel> links = new ArrayList<>();
         for (String labelName : demoCard.labels()) {

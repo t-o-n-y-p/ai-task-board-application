@@ -2,6 +2,8 @@ package com.taskboard.backend.board;
 
 import com.taskboard.backend.user.User;
 import com.taskboard.backend.user.UserRepository;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -11,10 +13,17 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Card operations. A card's content is stored on the card itself while each board it is shown on
+ * has its own {@link CardPlacement} (column + position), so a card can live on any number of
+ * boards (specs/v2/changes.md). All operations stay board-scoped: they act on the placement of the
+ * card on the given board and never affect its placements on other boards.
+ */
 @Service
 public class CardService {
 
     private final CardRepository cardRepository;
+    private final CardPlacementRepository placementRepository;
     private final CardLabelRepository cardLabelRepository;
     private final LabelRepository labelRepository;
     private final BoardColumnRepository columnRepository;
@@ -24,6 +33,7 @@ public class CardService {
 
     public CardService(
             CardRepository cardRepository,
+            CardPlacementRepository placementRepository,
             CardLabelRepository cardLabelRepository,
             LabelRepository labelRepository,
             BoardColumnRepository columnRepository,
@@ -31,6 +41,7 @@ public class CardService {
             UserRepository userRepository,
             LabelService labelService) {
         this.cardRepository = cardRepository;
+        this.placementRepository = placementRepository;
         this.cardLabelRepository = cardLabelRepository;
         this.labelRepository = labelRepository;
         this.columnRepository = columnRepository;
@@ -57,22 +68,27 @@ public class CardService {
     @Transactional(readOnly = true)
     public List<CardView> listByBoard(UUID boardId) {
         List<BoardColumn> columns = columnRepository.findByBoardIdOrderByPositionAsc(boardId);
-        List<UUID> columnIds = columns.stream().map(BoardColumn::getId).toList();
-        if (columnIds.isEmpty()) {
-            return List.of();
+        Map<UUID, Integer> columnOrder = new HashMap<>();
+        for (int i = 0; i < columns.size(); i++) {
+            columnOrder.put(columns.get(i).getId(), i);
         }
-        return buildViews(cardRepository.findByColumnIdInOrderByPositionAsc(columnIds));
+        List<CardPlacement> placements = placementRepository.findByBoardId(boardId).stream()
+                .filter(placement -> columnOrder.containsKey(placement.getColumnId()))
+                .sorted(Comparator.comparingInt((CardPlacement p) -> columnOrder.get(p.getColumnId()))
+                        .thenComparingInt(CardPlacement::getPosition))
+                .toList();
+        return buildViews(placements);
     }
 
     @Transactional(readOnly = true)
     public List<CardView> listByColumn(UUID boardId, UUID columnId) {
         requireColumn(boardId, columnId);
-        return buildViews(cardRepository.findByColumnIdOrderByPositionAsc(columnId));
+        return buildViews(placementRepository.findByColumnIdOrderByPositionAsc(columnId));
     }
 
     /**
-     * Creates a card in the given column. Resolves the assignee by name (optional) and creates or
-     * reuses labels by name. The card is appended at the end of the column.
+     * Creates a card in the given column of the board. Resolves the assignee by name (optional)
+     * and creates or reuses labels by name. The card is appended at the end of the column.
      */
     @Transactional
     public CardView create(
@@ -82,11 +98,13 @@ public class CardService {
             String description,
             String assigneeName,
             List<String> labelNames) {
-        BoardColumn column = requireColumn(boardId, columnId);
+        requireColumn(boardId, columnId);
         String cardName = validateName(name);
-        long count = cardRepository.countByColumnId(columnId);
-        Card card = cardRepository.save(new Card(
-                columnId, cardName, normalizeDescription(description), resolveAssigneeId(assigneeName), (int) count));
+        long count = placementRepository.countByColumnId(columnId);
+        Card card = cardRepository.save(
+                new Card(cardName, normalizeDescription(description), resolveAssigneeId(assigneeName)));
+        CardPlacement placement =
+                placementRepository.save(new CardPlacement(card.getId(), boardId, columnId, (int) count));
 
         if (labelNames != null && !labelNames.isEmpty()) {
             for (String labelName : labelNames) {
@@ -94,18 +112,21 @@ public class CardService {
                 cardLabelRepository.save(new CardLabel(card.getId(), label.getId()));
             }
         }
-        return buildViews(List.of(card)).get(0);
+        return buildViews(List.of(placement)).get(0);
     }
 
     /**
      * Updates the card's name, description and assignee. When labelNames is not null the card's
      * labels are replaced with the given ones (find-or-create by name); null keeps them unchanged.
+     * The change concerns the shared card content, so it applies to every board the card is placed
+     * on (specs/v2/changes.md).
      */
     @Transactional
     public CardView update(
             UUID boardId, UUID cardId, String name, String description, String assigneeName, List<String> labelNames) {
         lockBoard(boardId);
-        Card card = requireCardInBoard(boardId, cardId);
+        CardPlacement placement = requirePlacementInBoard(boardId, cardId);
+        Card card = requireCard(placement.getCardId());
         card.update(validateName(name), normalizeDescription(description), resolveAssigneeId(assigneeName));
         if (labelNames != null) {
             cardLabelRepository.deleteByCardId(cardId);
@@ -115,48 +136,72 @@ public class CardService {
                 cardLabelRepository.save(new CardLabel(cardId, label.getId()));
             }
         }
-        return buildViews(List.of(card)).get(0);
+        return buildViews(List.of(placement)).get(0);
     }
 
     /**
-     * Moves the card to the given position of the target column. Positions of both the source and
-     * the target column are re-indexed so they stay contiguous (specs/board.md).
+     * Moves the card to the given position of the target column on this board. Positions of both
+     * the source and the target column are re-indexed so they stay contiguous (specs/board.md).
+     * Placements of the card on other boards are not touched.
      */
     @Transactional
     public CardView move(UUID boardId, UUID cardId, UUID targetColumnId, int position) {
         lockBoard(boardId);
-        Card card = requireCardInBoard(boardId, cardId);
+        CardPlacement placement = requirePlacementInBoard(boardId, cardId);
         BoardColumn targetColumn = requireColumn(boardId, targetColumnId);
-        List<Card> source = cardRepository.findByColumnIdOrderByPositionAsc(card.getColumnId());
-        List<Card> target = cardRepository.findByColumnIdOrderByPositionAsc(targetColumnId);
-        source.removeIf(c -> c.getId().equals(cardId));
+        List<CardPlacement> source = placementRepository.findByColumnIdOrderByPositionAsc(placement.getColumnId());
+        List<CardPlacement> target = placementRepository.findByColumnIdOrderByPositionAsc(targetColumnId);
+        source.removeIf(p -> p.getCardId().equals(cardId));
         // No-op for cross-column moves; removes the card from its old slot for in-column moves.
-        target.removeIf(c -> c.getId().equals(cardId));
+        target.removeIf(p -> p.getCardId().equals(cardId));
         reindex(source);
         int index = Math.max(0, Math.min(position, target.size()));
-        card.moveTo(targetColumn.getId(), index);
-        target.add(index, card);
+        placement.moveTo(targetColumn.getId(), index);
+        target.add(index, placement);
         reindex(target);
-        return buildViews(List.of(card)).get(0);
+        return buildViews(List.of(placement)).get(0);
     }
 
     /**
-     * Deletes the card and re-indexes the remaining cards of its column so their positions stay
-     * contiguous (specs/board.md). Label links are removed explicitly and by the DB cascade.
+     * Removes the card from this board and re-indexes the remaining cards of its column so their
+     * positions stay contiguous (specs/board.md). The shared card content is deleted only when the
+     * card is no longer placed on any board; label links are removed explicitly and by the DB
+     * cascade.
      */
     @Transactional
     public void delete(UUID boardId, UUID cardId) {
         lockBoard(boardId);
-        Card card = requireCardInBoard(boardId, cardId);
-        UUID columnId = card.getColumnId();
-        cardLabelRepository.deleteByCardId(cardId);
-        cardLabelRepository.flush();
-        cardRepository.delete(card);
-        cardRepository.flush();
-        List<Card> remaining = cardRepository.findByColumnIdOrderByPositionAsc(columnId);
+        CardPlacement placement = requirePlacementInBoard(boardId, cardId);
+        UUID columnId = placement.getColumnId();
+        placementRepository.delete(placement);
+        placementRepository.flush();
+        if (placementRepository.countByCardId(cardId) == 0) {
+            cardLabelRepository.deleteByCardId(cardId);
+            cardLabelRepository.flush();
+            cardRepository.deleteById(cardId);
+            cardRepository.flush();
+        }
+        List<CardPlacement> remaining = placementRepository.findByColumnIdOrderByPositionAsc(columnId);
         for (int i = 0; i < remaining.size(); i++) {
             remaining.get(i).setPosition(i);
         }
+    }
+
+    /**
+     * Deletes card content that lost all of its placements, e.g. because its column was deleted.
+     * Cards that are still placed on another board keep their content. Preserves the v1 behaviour
+     * where deleting a column removed its cards.
+     */
+    @Transactional
+    public void deleteUnplacedCards() {
+        List<Card> unplaced = cardRepository.findWithoutPlacements();
+        if (unplaced.isEmpty()) {
+            return;
+        }
+        List<UUID> unplacedIds = unplaced.stream().map(Card::getId).toList();
+        cardLabelRepository.deleteAll(cardLabelRepository.findByCardIdIn(unplacedIds));
+        cardLabelRepository.flush();
+        cardRepository.deleteAll(unplaced);
     }
 
     /**
@@ -168,18 +213,21 @@ public class CardService {
         boardRepository.findByIdForUpdate(boardId).orElseThrow(() -> new BoardNotFoundException(boardId));
     }
 
-    private void reindex(List<Card> cards) {
-        for (int i = 0; i < cards.size(); i++) {
-            cards.get(i).setPosition(i);
+    private void reindex(List<CardPlacement> placements) {
+        for (int i = 0; i < placements.size(); i++) {
+            placements.get(i).setPosition(i);
         }
     }
 
-    private Card requireCardInBoard(UUID boardId, UUID cardId) {
-        Card card = cardRepository.findById(cardId).orElseThrow(() -> new CardNotFoundException(cardId));
-        columnRepository
-                .findByIdAndBoardId(card.getColumnId(), boardId)
-                .orElseThrow(() -> new BoardColumnNotFoundException(card.getColumnId()));
-        return card;
+    /** The card must be placed on the given board, otherwise the operation does not apply to it. */
+    private CardPlacement requirePlacementInBoard(UUID boardId, UUID cardId) {
+        return placementRepository
+                .findByCardIdAndBoardId(cardId, boardId)
+                .orElseThrow(() -> new CardNotFoundException(cardId));
+    }
+
+    private Card requireCard(UUID cardId) {
+        return cardRepository.findById(cardId).orElseThrow(() -> new CardNotFoundException(cardId));
     }
 
     private UUID resolveAssigneeId(String assigneeName) {
@@ -192,11 +240,15 @@ public class CardService {
                 .orElse(null);
     }
 
-    private List<CardView> buildViews(List<Card> cards) {
-        if (cards.isEmpty()) {
+    /** Builds the read-model from the given placements, ordered as given, resolving card content. */
+    private List<CardView> buildViews(List<CardPlacement> placements) {
+        if (placements.isEmpty()) {
             return List.of();
         }
-        List<UUID> cardIds = cards.stream().map(Card::getId).toList();
+        List<UUID> cardIds =
+                placements.stream().map(CardPlacement::getCardId).distinct().toList();
+        Map<UUID, Card> cards =
+                cardRepository.findAllById(cardIds).stream().collect(Collectors.toMap(Card::getId, card -> card));
         Map<UUID, List<UUID>> labelsByCard = cardLabelRepository.findByCardIdIn(cardIds).stream()
                 .collect(Collectors.groupingBy(
                         CardLabel::getCardId, Collectors.mapping(CardLabel::getLabelId, Collectors.toList())));
@@ -206,7 +258,7 @@ public class CardService {
                 ? Map.of()
                 : labelRepository.findAllById(allLabelIds).stream()
                         .collect(Collectors.toMap(Label::getId, Label::getName));
-        List<UUID> assigneeIds = cards.stream()
+        List<UUID> assigneeIds = cards.values().stream()
                 .map(Card::getAssigneeId)
                 .filter(Objects::nonNull)
                 .distinct()
@@ -216,8 +268,9 @@ public class CardService {
                 : userRepository.findAllById(assigneeIds).stream()
                         .collect(Collectors.toMap(User::getId, User::getName));
 
-        return cards.stream()
-                .map(card -> {
+        return placements.stream()
+                .map(placement -> {
+                    Card card = cards.get(placement.getCardId());
                     List<String> names = labelsByCard.getOrDefault(card.getId(), List.of()).stream()
                             .map(labelNames::get)
                             .filter(Objects::nonNull)
@@ -225,13 +278,13 @@ public class CardService {
                     String assigneeName = card.getAssigneeId() == null ? null : assigneeNames.get(card.getAssigneeId());
                     return new CardView(
                             card.getId(),
-                            card.getColumnId(),
+                            placement.getColumnId(),
                             card.getName(),
                             card.getDescription(),
                             card.getAssigneeId(),
                             assigneeName,
                             names,
-                            card.getPosition());
+                            placement.getPosition());
                 })
                 .toList();
     }

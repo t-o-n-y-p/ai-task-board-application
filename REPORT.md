@@ -51,3 +51,7 @@ I've got a bug: when trying to login with valid password, I've got "Failed to fe
 ```
 I've got a bug: when I open the board screen, I see it lost its styles, and no buttons work.
 ```
+#### Исправление развертывания приложения
+```
+Right now Docker Compose expects POSTGRES_DB, POSTGRES_USER, and POSTGRES_PASSWORD to exist in local .env. The app must be deployed via docker compose up out of the box. Add safe default values of POSTGRES_DB, POSTGRES_USER, and POSTGRES_PASSWORD, keeping environment variables. Update the technical spec accordingly.
+```

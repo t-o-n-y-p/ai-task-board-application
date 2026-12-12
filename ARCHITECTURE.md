@@ -106,8 +106,10 @@ Key decisions:
 
 ## Runtime topology (`compose.yaml`)
 
-Three containers, all configuration supplied via environment variables from `.env` (see
-`.env.example`; no credentials are hardcoded anywhere):
+Three containers, all configuration supplied via environment variables (see `.env.example`).
+`docker compose up` works out of the box using safe local-development defaults for
+`POSTGRES_DB`/`POSTGRES_USER`/`POSTGRES_PASSWORD` (`boardapp`); real deployments must override
+them via environment variables or `.env`:
 
 | Container | Port | Notes |
 |---|---|---|

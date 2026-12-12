@@ -4,9 +4,11 @@ services:
   db:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set via .env}
-      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set via .env}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set via .env}
+      # Safe local-development defaults; override via environment variables or .env for any
+      # non-local deployment (see .env.example).
+      POSTGRES_DB: ${POSTGRES_DB:-boardapp}
+      POSTGRES_USER: ${POSTGRES_USER:-boardapp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-boardapp}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -20,9 +22,9 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-boardapp}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-boardapp}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-boardapp}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:8081}
       # Demo data is seeded on the first start; override the demo users' passwords here if needed
       DEMO_DATA_ENABLED: ${DEMO_DATA_ENABLED:-true}

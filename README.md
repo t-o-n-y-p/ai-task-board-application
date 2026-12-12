@@ -25,9 +25,10 @@ requirements and `ARCHITECTURE.md` for the implementation structure.
 
 ## Running
 
-Requirements: Docker with Compose, and a `.env` file with database credentials
-(copy `.env.example` to `.env` and fill in real values — credentials are never
-hardcoded in the project):
+Requirements: Docker with Compose. The stack starts out of the box with safe
+local-development database defaults (`boardapp`/`boardapp`/`boardapp`); to
+override them, copy `.env.example` to `.env` and set real values (do not use
+the defaults in production).
 
 ```bash
 docker compose up --build

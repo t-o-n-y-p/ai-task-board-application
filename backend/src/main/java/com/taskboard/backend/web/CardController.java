@@ -41,6 +41,9 @@ public class CardController {
     public record MoveRequest(
             @NotNull UUID columnId, @PositiveOrZero int position) {}
 
+    public record PlaceRequest(
+            @NotNull UUID targetBoardId, @NotNull UUID targetColumnId) {}
+
     @GetMapping("/cards")
     public List<CardView> listAll(@PathVariable UUID boardId) {
         return cardService.listByBoard(boardId);
@@ -61,12 +64,28 @@ public class CardController {
                 .body(card);
     }
 
+    /**
+     * Attaches the card to another board (specs/board.md «Карточка на нескольких досках»).
+     * Only the target board's clients need a refresh: neither the card content nor its placement
+     * on the source board changes.
+     */
+    @PostMapping("/cards/{cardId}/place")
+    public CardView place(
+            @PathVariable UUID boardId, @PathVariable UUID cardId, @Valid @RequestBody PlaceRequest request) {
+        CardView card = cardService.place(boardId, cardId, request.targetBoardId(), request.targetColumnId());
+        eventPublisher.publishCardsChanged(request.targetBoardId());
+        return card;
+    }
+
     @PutMapping("/cards/{cardId}")
     public CardView update(
             @PathVariable UUID boardId, @PathVariable UUID cardId, @Valid @RequestBody CardRequest request) {
         CardView card = cardService.update(
                 boardId, cardId, request.name(), request.description(), request.assigneeName(), request.labelNames());
-        eventPublisher.publishCardsChanged(boardId);
+        // The content is shared: every board hosting the card must refresh without a reload.
+        for (UUID targetBoardId : cardService.placedBoardIds(cardId)) {
+            eventPublisher.publishCardsChanged(targetBoardId);
+        }
         return card;
     }
 
@@ -80,8 +99,10 @@ public class CardController {
 
     @DeleteMapping("/cards/{cardId}")
     public ResponseEntity<Void> delete(@PathVariable UUID boardId, @PathVariable UUID cardId) {
-        cardService.delete(boardId, cardId);
-        eventPublisher.publishCardsChanged(boardId);
+        // The card may still live on other boards; all of them (this one included) must refresh.
+        for (UUID affectedBoardId : cardService.delete(boardId, cardId)) {
+            eventPublisher.publishCardsChanged(affectedBoardId);
+        }
         return ResponseEntity.noContent().build();
     }
 }

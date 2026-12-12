@@ -1,5 +1,6 @@
 package com.taskboard.backend.board;
 
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -13,6 +14,9 @@ public class BoardService {
     /** Name first, id as tiebreaker: stable pagination without duplicates or lost items. */
     private static final Sort STABLE_SORT = Sort.by(Sort.Order.asc("name"), Sort.Order.asc("id"));
 
+    /** Hard limit for board name suggestions (specs/board.md). */
+    private static final int MAX_SUGGESTIONS = 5;
+
     private final BoardRepository boardRepository;
 
     public BoardService(BoardRepository boardRepository) {
@@ -22,6 +26,21 @@ public class BoardService {
     @Transactional(readOnly = true)
     public Page<Board> list(int page, int size) {
         return boardRepository.findAll(PageRequest.of(page, size, STABLE_SORT));
+    }
+
+    /**
+     * Suggests boards whose names case-insensitively start with the given prefix, at most 5,
+     * excluding the board with excludeBoardId (the current board cannot be picked,
+     * specs/board.md «Карточка на нескольких досках»).
+     */
+    @Transactional(readOnly = true)
+    public List<Board> suggest(String prefix, UUID excludeBoardId) {
+        if (prefix == null || prefix.isBlank()) {
+            return List.of();
+        }
+        return boardRepository.findByNameStartingWith(prefix.trim(), excludeBoardId).stream()
+                .limit(MAX_SUGGESTIONS)
+                .toList();
     }
 
     @Transactional

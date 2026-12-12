@@ -162,6 +162,21 @@ button.danger {
   outline: none;
 }
 
+/* The board-column dropdown in the attach-to-board modal (specs/board.md) */
+.modal select {
+  width: 100%;
+  padding: 8px;
+  border: 2px solid #dfe1e6;
+  border-radius: 4px;
+  font-size: 14px;
+  background: #ffffff;
+}
+
+.modal select:focus {
+  border-color: #0c66e4;
+  outline: none;
+}
+
 .modal-actions {
   display: flex;
   justify-content: flex-end;

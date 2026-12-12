@@ -429,6 +429,7 @@ const cardDetailsDescription = document.getElementById("card-details-description
 const cardDetailsAssignee = document.getElementById("card-details-assignee");
 const cardDetailsLabels = document.getElementById("card-details-labels");
 const cardDetailsEditBtn = document.getElementById("card-details-edit");
+const cardDetailsPlaceBtn = document.getElementById("card-details-place");
 const cardDetailsCloseBtn = document.getElementById("card-details-close");
 
 let detailsCard = null; // The card currently shown in the details modal
@@ -477,6 +478,138 @@ cardDetailsEditBtn.addEventListener("click", () => {
   closeCardDetailsModal();
   if (card) {
     openCardModal(null, card);
+  }
+});
+
+// --- Attach a card to another board (specs/board.md «Карточка на нескольких досках») ---
+
+const placeOverlay = document.getElementById("place-modal-overlay");
+const placeForm = document.getElementById("place-form");
+const placeBoardInput = document.getElementById("place-board-input");
+const placeBoardSuggestions = document.getElementById("place-board-suggestions");
+const placeColumnSelect = document.getElementById("place-column-select");
+const placeSubmitBtn = document.getElementById("place-submit");
+const placeCancelBtn = document.getElementById("place-cancel");
+
+let placeCard = null; // The card being attached to another board
+let placeBoardId = null; // Board selected in the modal (null until a suggestion is picked)
+
+/**
+ * Opens the attach modal for the given card. The board field is an autocomplete: typing sends
+ * a prefix query, the list never shows more than 5 boards (backend limit) and excludes the
+ * current one. After a board is picked its columns load into the dropdown in position order.
+ */
+function openPlaceModal(card) {
+  placeCard = card;
+  placeBoardId = null;
+  placeBoardInput.value = "";
+  placeColumnSelect.innerHTML = "";
+  placeColumnSelect.disabled = true;
+  hideSuggestions(placeBoardSuggestions);
+  placeOverlay.classList.remove("hidden");
+  placeBoardInput.focus();
+}
+
+function closePlaceModal() {
+  placeOverlay.classList.add("hidden");
+  placeCard = null;
+  placeBoardId = null;
+}
+
+cardDetailsPlaceBtn.addEventListener("click", () => {
+  const card = detailsCard;
+  if (!card) return;
+  closeCardDetailsModal();
+  openPlaceModal(card);
+});
+placeCancelBtn.addEventListener("click", closePlaceModal);
+placeOverlay.addEventListener("click", (event) => {
+  if (event.target === placeOverlay) {
+    closePlaceModal();
+  }
+});
+
+// Board name autocomplete for the attach modal: prefix suggestions, current board excluded
+// (the backend does not allow attaching a card to a board it is already placed on anyway).
+let placeBoardDebounce = null;
+placeBoardInput.addEventListener("input", () => {
+  placeBoardId = null; // Any edit invalidates the previously picked board and its columns
+  placeColumnSelect.innerHTML = "";
+  placeColumnSelect.disabled = true;
+  clearTimeout(placeBoardDebounce);
+  const prefix = placeBoardInput.value.trim();
+  if (!prefix) {
+    hideSuggestions(placeBoardSuggestions);
+    return;
+  }
+  placeBoardDebounce = setTimeout(async () => {
+    try {
+      const res = await api(
+        "/api/boards/suggestions?prefix=" +
+          encodeURIComponent(prefix) +
+          "&excludeBoardId=" +
+          encodeURIComponent(boardId),
+      );
+      const boards = await res.json();
+      showSuggestions(
+        placeBoardSuggestions,
+        boards.map((b) => ({ text: b.name, value: b.id })),
+        (id) => {
+          const board = boards.find((b) => b.id === id);
+          placeBoardInput.value = board ? board.name : "";
+          placeBoardId = id;
+          hideSuggestions(placeBoardSuggestions);
+          loadPlaceColumns(id);
+        },
+      );
+    } catch (error) {
+      hideSuggestions(placeBoardSuggestions);
+    }
+  }, 200);
+});
+placeBoardInput.addEventListener("blur", () => {
+  setTimeout(() => hideSuggestions(placeBoardSuggestions), 150);
+});
+
+/** Loads the columns of the picked board into the dropdown, in position order. */
+async function loadPlaceColumns(targetBoardId) {
+  try {
+    const res = await api("/api/boards/" + targetBoardId + "/columns");
+    const columns = await res.json();
+    placeColumnSelect.innerHTML = "";
+    for (const column of columns) {
+      const option = document.createElement("option");
+      option.value = column.id;
+      option.textContent = column.name;
+      placeColumnSelect.appendChild(option);
+    }
+    placeColumnSelect.disabled = columns.length === 0;
+  } catch (error) {
+    statusEl.textContent = error.message;
+  }
+}
+
+placeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!placeCard || !placeBoardId) {
+    return;
+  }
+  const columnId = placeColumnSelect.value;
+  if (!columnId) {
+    return;
+  }
+  placeSubmitBtn.disabled = true;
+  try {
+    await api("/api/boards/" + boardId + "/cards/" + placeCard.id + "/place", {
+      method: "POST",
+      body: JSON.stringify({ targetBoardId: placeBoardId, targetColumnId: columnId }),
+    });
+    closePlaceModal();
+    await loadBoard();
+  } catch (error) {
+    statusEl.textContent = error.message;
+  } finally {
+    placeSubmitBtn.disabled = false;
   }
 });
 

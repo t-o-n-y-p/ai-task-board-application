@@ -53,6 +53,15 @@ public class BoardController {
                 content, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
     }
 
+    @GetMapping("/suggestions")
+    public List<BoardResponse> suggest(
+            @RequestParam(name = "prefix", defaultValue = "") String prefix,
+            @RequestParam(name = "excludeBoardId", required = false) UUID excludeBoardId) {
+        return boardService.suggest(prefix, excludeBoardId).stream()
+                .map(BoardResponse::from)
+                .toList();
+    }
+
     @PostMapping
     public ResponseEntity<BoardResponse> create(@Valid @RequestBody BoardRequest request) {
         Board board = boardService.create(request.name());

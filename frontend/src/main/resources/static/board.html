@@ -73,9 +73,26 @@
       </dl>
       <div class="modal-actions">
         <button type="button" id="card-details-edit" class="primary">Редактировать</button>
+        <button type="button" id="card-details-place">Прикрепить на другую доску</button>
         <button type="button" id="card-details-close">Закрыть</button>
       </div>
     </div>
+  </div>
+  <div id="place-modal-overlay" class="modal-overlay hidden">
+    <form id="place-form" class="modal">
+      <h2>Прикрепить на другую доску</h2>
+      <label for="place-board-input">Доска</label>
+      <div class="autocomplete-wrapper">
+        <input id="place-board-input" type="text" autocomplete="off" placeholder="Введите начало названия доски" required>
+        <ul id="place-board-suggestions" class="suggestions hidden"></ul>
+      </div>
+      <label for="place-column-select">Колонка</label>
+      <select id="place-column-select" required disabled></select>
+      <div class="modal-actions">
+        <button type="submit" id="place-submit" class="primary">Прикрепить</button>
+        <button type="button" id="place-cancel">Отмена</button>
+      </div>
+    </form>
   </div>
   <div id="filter-modal-overlay" class="modal-overlay hidden">
     <form id="filter-form" class="modal card-modal">

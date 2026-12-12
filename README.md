@@ -2,7 +2,11 @@
 
 Task board web application. Implements user login/authorization (`/login`), the boards management
 page (`/boards`) and the board page (`/board/{id}`) with columns, cards, card editing/moving,
-label and assignee autocomplete, filters, and real-time updates over SSE. See `specs/` for the
+label and assignee autocomplete, filters, and real-time updates over SSE. The backend additionally
+supports placing one card on several boards with shared content: the card details modal has an
+"attach to another board" button (board-name autocomplete + column dropdown, backed by
+`POST /api/boards/{id}/cards/{cardId}/place` and `GET /api/boards/suggestions`), and edits are
+reflected on every board hosting the card in real time. See `specs/` for the
 requirements and `ARCHITECTURE.md` for the implementation structure.
 
 ## Tech stack

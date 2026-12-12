@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Card operations. A card's content is stored on the card itself while each board it is shown on
  * has its own {@link CardPlacement} (column + position), so a card can live on any number of
- * boards (specs/v2/changes.md). All operations stay board-scoped: they act on the placement of the
+ * boards (specs/entities.md). All operations stay board-scoped: they act on the placement of the
  * card on the given board and never affect its placements on other boards.
  */
 @Service
@@ -119,7 +119,7 @@ public class CardService {
      * Updates the card's name, description and assignee. When labelNames is not null the card's
      * labels are replaced with the given ones (find-or-create by name); null keeps them unchanged.
      * The change concerns the shared card content, so it applies to every board the card is placed
-     * on (specs/v2/changes.md).
+     * on (specs/board.md «Карточка на нескольких досках»).
      */
     @Transactional
     public CardView update(
@@ -163,16 +163,48 @@ public class CardService {
     }
 
     /**
+     * Attaches the card — which must be placed on the source board — to another board: creates a
+     * placement at the end of the given column of the target board (specs/board.md «Карточка на
+     * нескольких досках»). The content stays shared, so the card immediately shows up on the target
+     * board. The number of boards a card can be placed on is not capped (specs/entities.md).
+     */
+    @Transactional
+    public CardView place(UUID sourceBoardId, UUID cardId, UUID targetBoardId, UUID targetColumnId) {
+        requirePlacementInBoard(sourceBoardId, cardId);
+        // Also validates that the target board exists and serializes appends of placements to it.
+        lockBoard(targetBoardId);
+        if (placementRepository.findByCardIdAndBoardId(cardId, targetBoardId).isPresent()) {
+            // Includes the "current board cannot be picked" case: the card is already placed there.
+            throw new IllegalArgumentException("Card is already placed on board " + targetBoardId);
+        }
+        BoardColumn targetColumn = requireColumn(targetBoardId, targetColumnId);
+        long count = placementRepository.countByColumnId(targetColumn.getId());
+        CardPlacement placement =
+                placementRepository.save(new CardPlacement(cardId, targetBoardId, targetColumn.getId(), (int) count));
+        return buildViews(List.of(placement)).get(0);
+    }
+
+    /** All boards the card is currently placed on. */
+    @Transactional(readOnly = true)
+    public List<UUID> placedBoardIds(UUID cardId) {
+        return placementRepository.findByCardId(cardId).stream()
+                .map(CardPlacement::getBoardId)
+                .toList();
+    }
+
+    /**
      * Removes the card from this board and re-indexes the remaining cards of its column so their
      * positions stay contiguous (specs/board.md). The shared card content is deleted only when the
      * card is no longer placed on any board; label links are removed explicitly and by the DB
-     * cascade.
+     * cascade. Returns the ids of all boards the card was placed on (including this one) so the
+     * caller can notify their clients (specs/board.md «Карточка на нескольких досках»).
      */
     @Transactional
-    public void delete(UUID boardId, UUID cardId) {
+    public List<UUID> delete(UUID boardId, UUID cardId) {
         lockBoard(boardId);
         CardPlacement placement = requirePlacementInBoard(boardId, cardId);
         UUID columnId = placement.getColumnId();
+        List<UUID> affectedBoards = placedBoardIds(cardId);
         placementRepository.delete(placement);
         placementRepository.flush();
         if (placementRepository.countByCardId(cardId) == 0) {
@@ -185,6 +217,7 @@ public class CardService {
         for (int i = 0; i < remaining.size(); i++) {
             remaining.get(i).setPosition(i);
         }
+        return affectedBoards;
     }
 
     /**

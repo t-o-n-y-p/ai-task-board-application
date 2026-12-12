@@ -9,6 +9,8 @@ public interface CardPlacementRepository extends JpaRepository<CardPlacement, UU
 
     List<CardPlacement> findByBoardId(UUID boardId);
 
+    List<CardPlacement> findByCardId(UUID cardId);
+
     List<CardPlacement> findByColumnIdOrderByPositionAsc(UUID columnId);
 
     Optional<CardPlacement> findByCardIdAndBoardId(UUID cardId, UUID boardId);

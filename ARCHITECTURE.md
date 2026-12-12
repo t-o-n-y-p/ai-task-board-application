@@ -9,10 +9,12 @@ describes implementation structure and should be updated whenever the structure 
 The application is a task board tool. Currently implemented: user login/authorization, board
 management, the board page with columns, card creation/editing/deletion, moving cards between/within
 columns, and card filtering by assignee/labels (`/login`, `/boards`, `/board/{id}`). Label and
-assignee autocomplete and real-time card updates via SSE are in place. The data model is already
-v2-shaped (specs/v2/changes.md): a card's content is decoupled from its per-board placement, so the
-schema supports placing one card on any number of boards; the multi-board user-facing functionality
-is not exposed yet.
+assignee autocomplete and real-time card updates via SSE are in place. The multi-board card model
+(specs/entities.md, specs/board.md «Карточка на нескольких досках») is implemented end to end:
+a card's content is decoupled from its per-board placement, so one card can be placed on any number
+of boards with shared content; the backend offers board-name suggestions and notifies every board
+hosting a card when its shared content changes, and the card details modal has an "attach to
+another board" action with board-name autocomplete and a column dropdown of the picked board.
 
 It is a two-service system with a shared PostgreSQL database:
 
@@ -32,9 +34,9 @@ Package layout under `com.taskboard.backend`:
 
 | Package | Contents |
 |---|---|
-| `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query), `BoardService` (paginated list with stable sort, create/rename/delete); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering and cleanup of card content that lost its last placement), `BoardColumnNotFoundException`; `Card` entity (**content only**: name, description, assignee id), `CardRepository`, `CardPlacement` entity (per-board placement of a card: board id, column id, zero-based position; unique per card+board, **no cap on the number of boards** — specs/v2/changes.md), `CardPlacementRepository`, `CardService` (list by board/column, create/update with label replacement, move between/within columns and delete with renumbering — all acting on the card's placement on the given board; deleting a card removes its placement and deletes the shared content only when no placement remains; update/move/delete take a pessimistic write lock on the board row so concurrent changes are serialized per board), `CardNotFoundException`; `Label` entity (name, unique), `LabelRepository`, `LabelService` (find-or-create, suggestions); `CardLabel` join entity (composite key card+label), `CardLabelRepository` |
+| `board` | `Board` entity (UUID4 id, name), `BoardRepository` (incl. pessimistic-lock query and case-insensitive prefix search for suggestions), `BoardService` (paginated list with stable sort, create/rename/delete, name suggestions — at most 5, optionally excluding one board); `BoardColumn` entity (name, board id, zero-based position), `BoardColumnRepository`, `BoardColumnService` (list in position order, create with the max-8-columns limit, rename, delete with renumbering and cleanup of card content that lost its last placement), `BoardColumnNotFoundException`; `Card` entity (**content only**: name, description, assignee id), `CardRepository`, `CardPlacement` entity (per-board placement of a card: board id, column id, zero-based position; unique per card+board, **no cap on the number of boards** — specs/entities.md), `CardPlacementRepository`, `CardService` (list by board/column, create/update with label replacement, move between/within columns, delete with renumbering, and `place` attaching a card to another board's column — all acting on the card's placement on the given board; deleting a card removes its placement and deletes the shared content only when no placement remains; update/move/delete/place take a pessimistic write lock on the (target) board row so concurrent changes are serialized per board), `CardNotFoundException`; `Label` entity (name, unique), `LabelRepository`, `LabelService` (find-or-create, suggestions); `CardLabel` join entity (composite key card+label), `CardLabelRepository` |
 | `user` | `User` entity (UUID4 id, name stored lowercased, BCrypt `passwordHash`), `UserRepository` (incl. prefix search for autocomplete), `UserService` (login-or-register per `specs/login.md`), `InvalidCredentialsException`, `DemoDataInitializer` (`ApplicationRunner` that seeds the demo data — 2 users, 2 boards, 20 cards — exactly once, guarded by the `demo_data_state` marker) |
-| `web` | `BoardController` (`/api/boards`), `BoardColumnController` (`/api/boards/{id}/columns`), `CardController` (`/api/boards/{id}/cards`, `/api/boards/{id}/columns/{cid}/cards`, `PUT /api/boards/{id}/cards/{cardId}` for editing, `PUT /api/boards/{id}/cards/{cardId}/move` for moving, `DELETE /api/boards/{id}/cards/{cardId}` for deletion), `LabelController` (`/api/labels/suggestions`, `POST /api/labels`), `UserSuggestionController` (`/api/users/suggestions`), `AuthController` (`/api/auth/login|me|logout`), `BoardEventsController` (SSE `/api/boards/{id}/events`), `BoardEventPublisher` (per-board SSE hub, publishes `columns-changed` and `cards-changed`), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
+| `web` | `BoardController` (`/api/boards`, `GET /api/boards/suggestions` for board-name autocomplete), `BoardColumnController` (`/api/boards/{id}/columns`), `CardController` (`/api/boards/{id}/cards`, `/api/boards/{id}/columns/{cid}/cards`, `PUT /api/boards/{id}/cards/{cardId}` for editing, `PUT /api/boards/{id}/cards/{cardId}/move` for moving, `POST /api/boards/{id}/cards/{cardId}/place` for attaching the card to another board+column, `DELETE /api/boards/{id}/cards/{cardId}` for deletion), `LabelController` (`/api/labels/suggestions`, `POST /api/labels`), `UserSuggestionController` (`/api/users/suggestions`), `AuthController` (`/api/auth/login|me|logout`), `BoardEventsController` (SSE `/api/boards/{id}/events`), `BoardEventPublisher` (per-board SSE hub, publishes `columns-changed` and `cards-changed`; on content edit/delete it publishes to **every** board hosting the card so multi-board cards stay in sync without a reload), `ApiExceptionHandler` (maps domain exceptions to JSON `{timestamp,status,error,message}`) |
 | `config` | `SecurityConfig` (Spring Security session auth; only `/api/auth/login` is public), `WebConfig` (`CorsConfigurationSource` bean, credentials allowed for the frontend origin), `DemoDataConfig`/`DemoDataProperties` (bind `app.demo-data.*`: whether demo data is seeded and the demo users' passwords, both from the environment), `DemoDataState`/`DemoDataStateRepository` (the `demo_data_state` marker table and its atomic `claimIfAbsent()` insert) |
 
 ## Tests
@@ -67,7 +69,7 @@ Key decisions:
   (not scoped to a board) and linked to cards via the `card_labels` join table. A card's content is
   stored in `cards`, while its location on a board lives in `card_placements` (card + board +
   column + position, at most one placement per board, no limit on the number of boards), so the
-  same card can be placed on any number of boards with shared content (specs/v2/changes.md);
+  same card can be placed on any number of boards with shared content (specs/entities.md);
   placements cascade-delete with their card, board, or column, and `CardService` deletes card
   content that lost all of its placements.
 - **Authentication:** HTTP sessions (a `JSESSIONID` cookie) backed by **PostgreSQL via Spring
@@ -91,7 +93,10 @@ Key decisions:
 - `src/main/resources/static/` holds the entire UI: `index.html`/`app.js` (board management),
   `login.html`/`login.js` (login), `board.html`/`board.js` (board page: columns, cards, card
   creation/editing modal with assignee/label autocomplete, a read-only card details modal opened on
-  card click (with an "edit" button leading to the form), card deletion with confirmation,
+  card click (with an "edit" button leading to the form and an "attach to another board" button
+  opening a modal with board-name autocomplete (`/api/boards/suggestions`, current board excluded)
+  and a column dropdown of the picked board, submitting to `POST /api/boards/{id}/cards/{cardId}/place`),
+  card deletion with confirmation,
   drag & drop card moving, card filtering
   window, real-time updates), `api_doc.html` (read-only API reference served at `/api`, with no links to or from it per `specs/navigation.md`), `styles.css`. All API calls
   go through a small `api()` helper that sends `credentials: "include"` and redirects to `/login`

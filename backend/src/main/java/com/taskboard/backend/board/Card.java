@@ -10,7 +10,7 @@ import java.util.UUID;
  * The card content: name, description, assignee and labels (via {@link CardLabel}). Which boards
  * the card is shown on, in which column and at which position, is described by the per-board
  * {@link CardPlacement} rows, so one card can be placed on any number of boards while its content
- * stays shared (specs/v2/changes.md).
+ * stays shared (specs/entities.md).
  */
 @Entity
 @Table(name = "cards")

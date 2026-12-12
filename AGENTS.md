@@ -14,6 +14,13 @@ All requirements live in the [`specs/`](specs/) folder. Read the relevant spec(s
 
 Do not duplicate spec content in this file or in code comments — refer to the specs as the source of truth.
 
+## Versioned change documents
+Requirement changes may arrive as versioned change documents (`specs/v2/changes.md`,
+`specs/v3/changes.md`, etc.). Such a document is a **delta** relative to the main specs: it lists
+only what changes. All other requirements, not affected by the changes listed in the document,
+remain unchanged and must be respected. After the changes described in a document are implemented,
+fold them into the corresponding main spec in `specs/` and delete the change document.
+
 ## Architecture
 The current implementation structure (modules, packages, auth, database, deployment topology) is
 documented in [`ARCHITECTURE.md`](ARCHITECTURE.md). Read it before making structural changes, and

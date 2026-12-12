@@ -124,6 +124,13 @@ button.danger {
   justify-content: center;
 }
 
+/* Generic visibility utility: any element carrying .hidden is not rendered.
+   !important so that a component display rule (.modal, .card-drop-indicator, …)
+   cannot override it. */
+.hidden {
+  display: none !important;
+}
+
 .modal-overlay.hidden {
   display: none;
 }

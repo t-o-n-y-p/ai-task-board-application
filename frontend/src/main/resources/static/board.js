@@ -1,4 +1,6 @@
 const MAX_COLUMNS = 8;
+// specs/entities.md: a card can be placed on at most 2 boards; the attach button hides at the cap.
+const MAX_BOARDS = 2;
 
 const boardId = decodeURIComponent(window.location.pathname.split("/").filter(Boolean).pop());
 const boardNameEl = document.getElementById("board-name");
@@ -447,6 +449,9 @@ function openCardDetailsModal(card) {
   cardDetailsAssignee.textContent = card.assigneeName || "—";
   cardDetailsAssignee.classList.toggle("empty", !card.assigneeName);
   cardDetailsLabels.innerHTML = "";
+  // The attach button is only offered while the card is below the maximum number of boards
+  // (specs/board.md «Карточка на нескольких досках»); the backend rejects attaching anyway.
+  cardDetailsPlaceBtn.classList.toggle("hidden", card.boardCount >= MAX_BOARDS);
   if (card.labels && card.labels.length > 0) {
     // All labels are shown here, unlike on the card itself which caps them at 5.
     for (const label of card.labels) {

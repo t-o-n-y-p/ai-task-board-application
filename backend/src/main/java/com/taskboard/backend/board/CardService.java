@@ -15,12 +15,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Card operations. A card's content is stored on the card itself while each board it is shown on
- * has its own {@link CardPlacement} (column + position), so a card can live on any number of
- * boards (specs/entities.md). All operations stay board-scoped: they act on the placement of the
- * card on the given board and never affect its placements on other boards.
+ * has its own {@link CardPlacement} (column + position), so a card can live on several boards, at
+ * most {@value #MAX_BOARDS_PER_CARD} of them (specs/entities.md). All operations stay board-scoped:
+ * they act on the placement of the card on the given board and never affect its placements on
+ * other boards.
  */
 @Service
 public class CardService {
+
+    /** Hard limit from specs/entities.md: a card may be placed on at most 2 boards. */
+    static final int MAX_BOARDS_PER_CARD = 2;
 
     private final CardRepository cardRepository;
     private final CardPlacementRepository placementRepository;
@@ -59,7 +63,10 @@ public class CardService {
             UUID assigneeId,
             String assigneeName,
             List<String> labels,
-            int position) {}
+            int position,
+            /** How many boards the card is placed on (specs/board.md: the attach button shows
+             * only while this is below {@code MAX_BOARDS_PER_CARD}). */
+            int boardCount) {}
 
     /**
      * Lists all cards for every column of the given board. Returns a flat list; the client groups
@@ -166,7 +173,8 @@ public class CardService {
      * Attaches the card — which must be placed on the source board — to another board: creates a
      * placement at the end of the given column of the target board (specs/board.md «Карточка на
      * нескольких досках»). The content stays shared, so the card immediately shows up on the target
-     * board. The number of boards a card can be placed on is not capped (specs/entities.md).
+     * board. A card already placed on {@value #MAX_BOARDS_PER_CARD} boards cannot be attached
+     * anywhere else (specs/entities.md).
      */
     @Transactional
     public CardView place(UUID sourceBoardId, UUID cardId, UUID targetBoardId, UUID targetColumnId) {
@@ -176,6 +184,9 @@ public class CardService {
         if (placementRepository.findByCardIdAndBoardId(cardId, targetBoardId).isPresent()) {
             // Includes the "current board cannot be picked" case: the card is already placed there.
             throw new IllegalArgumentException("Card is already placed on board " + targetBoardId);
+        }
+        if (placementRepository.countByCardId(cardId) >= MAX_BOARDS_PER_CARD) {
+            throw new IllegalArgumentException("A card can be placed on at most " + MAX_BOARDS_PER_CARD + " boards");
         }
         BoardColumn targetColumn = requireColumn(targetBoardId, targetColumnId);
         long count = placementRepository.countByColumnId(targetColumn.getId());
@@ -285,6 +296,10 @@ public class CardService {
         Map<UUID, List<UUID>> labelsByCard = cardLabelRepository.findByCardIdIn(cardIds).stream()
                 .collect(Collectors.groupingBy(
                         CardLabel::getCardId, Collectors.mapping(CardLabel::getLabelId, Collectors.toList())));
+        // One query for all cards: how many boards each of them is placed on (specs/board.md —
+        // the attach button must be hidden once the card reached the cap).
+        Map<UUID, Integer> boardCounts = placementRepository.findByCardIdIn(cardIds).stream()
+                .collect(Collectors.groupingBy(CardPlacement::getCardId, Collectors.summingInt(ignored -> 1)));
         List<UUID> allLabelIds =
                 labelsByCard.values().stream().flatMap(List::stream).distinct().toList();
         Map<UUID, String> labelNames = allLabelIds.isEmpty()
@@ -317,7 +332,8 @@ public class CardService {
                             card.getAssigneeId(),
                             assigneeName,
                             names,
-                            placement.getPosition());
+                            placement.getPosition(),
+                            boardCounts.getOrDefault(card.getId(), 0));
                 })
                 .toList();
     }

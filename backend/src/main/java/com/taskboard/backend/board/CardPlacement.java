@@ -9,10 +9,10 @@ import java.util.UUID;
 /**
  * Places a card on one board: the column it occupies on that board and its zero-based position
  * inside that column. The card content (name, description, assignee, labels) lives on the
- * {@link Card} itself, so the same card can be placed on any number of boards, each with its own
+ * {@link Card} itself, so the same card can be placed on several boards, each with its own
  * column and position (specs/entities.md). The database unique constraint (card_id, board_id)
- * allows a card at most one placement per board but deliberately does not cap the number of
- * boards, keeping the architecture extensible.
+ * allows a card at most one placement per board; the number of boards per card is capped in the
+ * application layer ({@code CardService.MAX_BOARDS_PER_CARD}, specs/entities.md).
  */
 @Entity
 @Table(name = "card_placements")
